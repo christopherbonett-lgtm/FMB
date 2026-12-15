@@ -252,11 +252,11 @@ const fmt=s=>s?new Date(U(s)).toLocaleDateString('en-AU',{day:'2-digit',month:'s
 const fmtN=n=>n==null?'—':Math.round(n).toLocaleString('en-AU');
 const parseD=s=>{s=String(s||'').trim();if(/^\d{4}-\d\d-\d\d$/.test(s))return s;const m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(s);return m?m[3]+'-'+p2(m[2])+'-'+p2(m[1]):null};
 const KEY='flanco-maint-v2';
-let L={faults:[],pre:{},rd:[],done:[],iv:{},clr:{},wo:{},by:'',tr:[],log:[],proj:[]};
+let L={faults:[],pre:{},rd:[],done:[],iv:{},clr:{},wo:{},by:'',tr:[],log:[],proj:[],up:[]};
 try{const o=localStorage.getItem('flanco-maint-v1');if(o){const v=JSON.parse(o);L.faults=v.faults||[];L.pre=v.pre||{}}}catch(e){}
 try{const r=localStorage.getItem(KEY);if(r)L=Object.assign(L,JSON.parse(r))}catch(e){}
 /* ---- shared store: one document per entry, so other people's changes merge and never overwrite each other ---- */
-const COLS=['faults','rd','done','tr','wo','pre','clr','iv','log','proj'],LISTS=['faults','rd','done','tr','log','proj'];
+const COLS=['faults','rd','done','tr','wo','pre','clr','iv','log','proj','up'],LISTS=['faults','rd','done','tr','log','proj','up'];
 const hid=x=>{x=String(x);let a=5381,b=52711;for(let i=0;i<x.length;i++){const c=x.charCodeAt(i);a=((a*33)^c)>>>0;b=((b*31)+c)>>>0}return a.toString(36)+'-'+b.toString(36)+'-'+x.length.toString(36)};
 let R={},SAVING=false,REDIRTY=false,POLL=null;const PASSKEY='fmb-pass';
 function items(){const m={};LISTS.forEach(c=>L[c].forEach(x=>m[c+'/'+x.i]=x));
@@ -474,6 +474,77 @@ function vUtil(){
  <div class="card"><h2>Transfers applied <span class="mut">days counted on the new job from the transfer date, until the asset's next transfer or today</span></h2><div class="tw"><table><thead><tr><th>Transfer date</th><th>Asset</th><th>From</th><th>To</th><th>Days moved${per==='all'?'':' in period'}</th><th>By</th><th>Register</th></tr></thead><tbody>${trs.map(t=>{const u=M.unit[t.a];const r=rows.find(x=>x.id===t.a);return `<tr><td>${fmt(t.d)}</td><td class="id">${esc(t.a)}<div class="mut">${esc(u?u[8]:(r&&r.desc)||'')}</div></td><td>${esc(t.from||'')}</td><td>${esc(t.to||'')}</td><td>${Math.round(mvBy[t.i]||0)}</td><td>${t.by?esc(t.by):'<span class="mut">Not recorded</span>'}</td><td class="mut">${u?'On register':'Not on allocation register: days counted, no hire rate'}</td></tr>`}).join('')||'<tr><td colspan="7" class="mut">No transfers recorded yet. Transfers made from an asset on the Assets page appear here and update every figure on this page.</td></tr>'}</tbody></table></div></div>`;
 }
 
+/* ---- Uploads: drop any document, route it to an asset, update readings/services, keep the original ---- */
+let PDFJS=null;
+function loadPdfjs(){if(PDFJS)return PDFJS;PDFJS=new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}res(window.pdfjsLib||null)};sc.onerror=()=>res(null);document.head.appendChild(sc)});return PDFJS}
+async function pdfText(file){try{const lib=await loadPdfjs();if(!lib)return'';const data=await file.arrayBuffer();const pdf=await lib.getDocument({data}).promise;let t='';const n=Math.min(pdf.numPages,6);for(let i=1;i<=n;i++){const pg=await pdf.getPage(i);const c=await pg.getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}return t}catch(e){return''}}
+async function fileText(file){const n=(file.name||'').toLowerCase();if(file.type==='application/pdf'||n.endsWith('.pdf'))return await pdfText(file);if(/^text\//.test(file.type)||/\.(txt|csv|json|md|log)$/.test(n)){try{return await file.text()}catch(e){return''}}return''}
+function classify(name,text){
+ const hay=((name||'')+' '+(text||'')).toUpperCase();
+ let asset='';
+ for(const a of A0){const id=a.id.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');if(new RegExp('(^|[^A-Z0-9])'+id+'([^A-Z0-9]|$)').test(hay)){asset=a.id;break}}
+ if(!asset)for(const a of A0){const rg=a.rego&&String(a.rego).toUpperCase();if(rg&&rg.length>=5&&hay.includes(rg)){asset=a.id;break}}
+ let type='Document';
+ if(/PRE-?\s?START/.test(hay))type='Pre-start';
+ else if(/\b(SERVICE|INVOICE|REPAIR|WORK ?ORDER|INSPECTION)\b/.test(hay))type='Service record';
+ else if(/\b(ODO|ODOMETER|HOURS?|HRS|READING|KMS?)\b/.test(hay))type='Reading';
+ let val='';const m=hay.match(/(\d[\d,]{1,8})\s*(HRS?|HOURS|KMS?)\b/);if(m)val=m[1].replace(/,/g,'');
+ let d='';const dm=((text||'')+' '+(name||'')).match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+ if(dm){let day=dm[1],mo=dm[2],yr=dm[3];if(yr.length===2)yr='20'+yr;if(+mo>=1&&+mo<=12&&+day>=1&&+day<=31)d=yr+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0')}
+ return {asset,type,val,d}
+}
+async function upPick(file){
+ if(!file)return;
+ if(file.size>4*1024*1024){alert('That file is larger than 4 MB. Please upload a smaller file, or a photo at a lower resolution.');return}
+ S.upf={file,name:file.name,mime:file.type||'application/octet-stream',size:file.size,text:'',cls:{asset:'',type:'Document',val:'',d:''},reading:true};
+ if(location.hash!=='#uploads')location.hash='uploads';else render(true);
+ const text=await fileText(file);const cls=classify(file.name,text);
+ if(S.upf&&S.upf.file===file){S.upf.text=text;S.upf.cls=cls;if(location.hash==='#uploads')render(true)}
+}
+async function doUpload(f){
+ const pdef=S.upf;if(!pdef)return;const msg=$('#upmsg');
+ const a=$('#upa').value,type=$('#upt').value,d=$('#upd').value||TODAY,val=$('#upv').value.trim(),note=$('#upn').value.trim(),by=$('#upby').value.trim();
+ if(!pass()){if(msg)msg.textContent='Enter the save passcode to file this document.';askPass();return}
+ if(msg)msg.textContent='Uploading…';
+ try{
+  const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(pdef.file)});
+  const r=await fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({passcode:pass(),name:pdef.name,mime:pdef.mime,dataB64:b64})});
+  if(r.status===403){setPass('');if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
+  if(!r.ok)throw 0;const out=await r.json();const url=out.url;
+  const i=Date.now();if(by)L.by=by;
+  L.up.push({i,a,type,name:pdef.name,mime:pdef.mime,size:pdef.size,url,d,by,note,val:val||''});
+  if(type==='Reading'&&val!==''&&a)L.rd.push({i:i+1,a,v:+val,d,by,src:'Upload'});
+  if(type==='Service record'&&a){L.done.push({i:i+2,a,d,r:val!==''?+val:null,n:'From upload: '+pdef.name+(note?' — '+note:''),by});if(val!=='')L.rd.push({i:i+3,a,v:+val,d,by,src:'Service record'})}
+  act('Document uploaded',type,(a?a+' · ':'')+pdef.name);
+  S.upf=null;save();build();render(true);
+ }catch(e){if(msg)msg.textContent='Upload failed — please try again.'}
+}
+function upSection(id){const u=L.up.filter(x=>x.a===id).sort((a,b)=>b.i-a.i);if(!u.length)return'';
+ return '<h3>Uploaded documents</h3><div>'+u.map(x=>`<div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(x.type)}</b> · ${fmt(x.d)}${x.by?' · '+esc(x.by):''}<div>${esc(x.name)} <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(x.url)}" download="${esc(x.name)}">Download</a></div></div>`).join('')+'</div>';
+}
+function vUploads(){
+ const up=L.up.slice().sort((a,b)=>b.i-a.i);
+ const p=S.upf;
+ const assetOpts=sel=>A0.map(a=>`<option ${sel===a.id?'selected':''}>${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('');
+ const form=p?`<div class="card" style="margin-bottom:16px"><h2>Route this document</h2><div class="pad">
+   <div class="mut" style="margin-bottom:10px">${esc(p.name)} · ${(p.size/1024).toFixed(0)} KB${p.text?' · text read for matching':(p.mime.indexOf('image')===0?' · image (set the details below)':'')}</div>
+   <form class="f" id="upf2">
+    <label>Asset<select id="upa"><option value="">— not linked to an asset —</option>${assetOpts(p.cls.asset)}</select></label>
+    <label>What is it<select id="upt">${['Document','Service record','Pre-start','Reading'].map(t=>`<option ${p.cls.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Date<input type="date" id="upd" value="${p.cls.d||TODAY}" max="${TODAY}"></label><label>Meter reading, if any<input id="upv" type="number" step="any" value="${esc(p.cls.val||'')}" placeholder="hours or km"></label></div>
+    <label>Notes<textarea id="upn" rows="2" placeholder="Anything worth noting"></textarea></label>
+    <label>Recorded by (optional)<input id="upby" value="${esc(L.by||'')}" placeholder="Your name"></label>
+    <div class="mut">A reading or service updates the asset. Every document is filed below and shown on the asset.</div>
+    <div class="mut" id="upmsg"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="upcancel">Cancel</button><button class="btn solid">Save and file</button></div>
+   </form></div></div>`:'';
+ return `<div class="card" style="margin-bottom:16px"><h2>Upload a document</h2><div class="pad">
+   <p class="mut" style="margin-top:0">Drop in any document in any format — a service sheet, invoice, pre-start, an hours or odometer update, a photo. It is matched to an asset where it can, and filed. Readings and services update the asset; every file is kept here to view and download. Up to about 4 MB per file.</p>
+   <label class="btn solid" style="cursor:pointer;display:inline-block">Choose a file<input type="file" id="upf" style="display:none"></label>
+  </div></div>
+  ${form}
+  <div class="card"><h2>Filed documents <span class="mut">${up.length}</span></h2><div class="tw"><table><thead><tr><th>When</th><th>Asset</th><th>Type</th><th>Document</th><th>By</th><th></th></tr></thead><tbody>${up.map(u=>`<tr><td>${fmt(u.d)}</td><td class="id">${u.a?`<button class="btn sm" data-act="open" data-id="${esc(u.a)}">${esc(u.a)}</button>`:'<span class="mut">—</span>'}</td><td>${esc(u.type)}</td><td>${esc(u.name)}</td><td>${u.by?esc(u.by):'<span class="mut">—</span>'}</td><td style="white-space:nowrap"><a class="btn sm" href="${esc(u.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(u.url)}" download="${esc(u.name)}">Download</a></td></tr>`).join('')||'<tr><td colspan="6" class="mut">No documents uploaded yet.</td></tr>'}</tbody></table></div></div>`;
+}
 const NAV=[['home','Home','<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>'],
 ['assets','Assets','<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>'],
 ['workorders','Work Orders','<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>'],
@@ -487,7 +558,8 @@ const NAV=[['home','Home','<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1
 ['reports','Reports','<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'],
 ['util','Plant Utilisation','<path d="M4 20V9M10 20V4M16 20v-8M22 20H2"/>'],
 ['manuals','Manuals','<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>'],
-['craig','Craig','<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>']];
+['craig','Craig','<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'],
+['uploads','Uploads','<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/>']];
 const view=()=>{const h=location.hash.slice(1);return NAV.some(n=>n[0]===h)?h:'home'};
 
 /* ---- views ---- */
@@ -643,7 +715,7 @@ function vActivity(){
   <label class="mut">Recording as <input id="actby" value="${esc(L.by||'')}" placeholder="Your name" style="width:150px"></label>
  </div>
  <p class="mut" style="margin:0 0 10px">${F.length} action${F.length===1?'':'s'}${Object.keys(kinds).length?': '+Object.entries(kinds).map(([k,v])=>v+' '+esc(k.toLowerCase())).join(', '):''}. Only actions saved on this board appear here. Set your name above so your actions are recorded under it.</p>
- <div class="tw"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Asset</th><th>Site</th><th>Detail</th></tr></thead><tbody>${F.map(e=>`<tr><td>${esc(ts(e))}</td><td>${e.by?esc(e.by):'<span class="mut">Name not recorded</span>'}</td><td>${esc(e.k)}</td><td class="id">${esc(e.a)}${e.desc?'<div class="mut">'+esc(e.desc)+'</div>':''}</td><td class="mut">${esc(e.site)}</td><td>${esc(e.x)}</td></tr>`).join('')||`<tr><td colspan="6" class="mut">No actions recorded ${esc(label)}. Faults, readings, services, transfers, pre-starts, close-outs and similar changes made on this board will be listed here with who made them and when.</td></tr>`}</tbody></table></div></div></div>`}
+ <div class="tw"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Asset</th><th>Site</th><th>Detail</th></tr></thead><tbody>${F.map(e=>`<tr><td>${esc(ts(e))}</td><td>${e.by?esc(e.by):'<span class="mut">—</span>'}</td><td>${esc(e.k)}</td><td class="id">${esc(e.a)}${e.desc?'<div class="mut">'+esc(e.desc)+'</div>':''}</td><td class="mut">${esc(e.site)}</td><td>${esc(e.x)}</td></tr>`).join('')||`<tr><td colspan="6" class="mut">No actions recorded ${esc(label)}. Faults, readings, services, transfers, pre-starts, close-outs and similar changes made on this board will be listed here with who made them and when.</td></tr>`}</tbody></table></div></div></div>`}
 function vInsights(list){
  const bySite={};list.forEach(r=>{(bySite[r.site]=bySite[r.site]||{over:0,soon:0,ok:0,other:0})[['over','soon','ok'].includes(r.st)?r.st:'other']++});
  const sites=Object.entries(bySite).sort((a,b)=>(b[1].over+b[1].soon)-(a[1].over+a[1].soon)).slice(0,10);
@@ -926,7 +998,7 @@ function drawer(id){
  <div><div class="k">${m?'Remaining':'Basis'}</div><div class="v">${m?(r.st==='chk'?'Check reading':(r.rem<0?'Overdue ':'')+fmtN(Math.abs(r.rem))+' '+r.u):r.basis==='date'?'Date based':'—'}</div><div class="mut">${r.dueDate&&m&&r.st!=='chk'?'Forecast '+fmt(r.dueDate)+' (~'+fmtN(r.rate)+' '+r.u+'/day)':''}</div></div></div>
  ${r.st==='chk'?'<p class="note">The latest reading is lower than, or implausibly far above, the reading at the last service. Enter a current reading, or record the last service with its reading.</p>':''}
  ${r.u!=='date'&&r.lastR==null?'<p class="note">No reading is on file for the last service, so the schedule is date based. Record a service with its reading to switch to the '+r.u+' schedule.</p>':''}
- ${plantData(id)}
+ ${plantData(id)}${upSection(id)}
  <h3>Record a reading</h3>
  <form class="f" id="rf" data-id="${esc(id)}"><div class="grid2"><input id="rv" type="number" min="0" placeholder="${r.u==='km'?'Odometer (km)':'Engine hours'}" ${r.u==='date'?'disabled':'required'}><input id="rd" type="date" value="${TODAY}"></div><button class="btn solid" type="submit" ${r.u==='date'?'disabled':''}>Save reading</button></form>
  <h3>Record a service</h3>
@@ -1062,7 +1134,7 @@ function render(keep){
  $('#nav').innerHTML=NAV.map(n=>`<a href="#${n[0]}" class="${n[0]===v?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${n[2]}</svg>${n[1]}</a>`).join('');
  $('#ttl').textContent=NAV.find(n=>n[0]===v)[1];
  const list=base();
- const f={home:vHome,workorders:vWO,assets:vAssets,maintenance:vMaint,readings:vReadings,history:vHistory,requests:vRequests,insights:vInsights,manuals:vManuals,reports:vReports,util:vUtil,craig:vCraig,calendar:vCal,map:vMap}[v];
+ const f={home:vHome,workorders:vWO,assets:vAssets,maintenance:vMaint,readings:vReadings,history:vHistory,requests:vRequests,insights:vInsights,manuals:vManuals,reports:vReports,util:vUtil,craig:vCraig,calendar:vCal,map:vMap,uploads:vUploads}[v];
  const st=document.scrollingElement.scrollTop;
  document.querySelector('.top').hidden=v==='craig';
  $('#main').innerHTML=f(list);
@@ -1093,6 +1165,7 @@ document.addEventListener('click',e=>{
  else if(a==='co')coOpen(t.dataset.k)
  else if(a==='tr')trOpen(id)
  else if(a==='projnew')projOpen()
+ else if(a==='upcancel'){S.upf=null;render(true)}
  else if(a==='trundo'){const q=L.tr.find(x=>x.i==t.dataset.i);if(q)act('Transfer removed',q.a,(q.from||'')+' to '+(q.to||''));L.tr=L.tr.filter(x=>x.i!=t.dataset.i);save();refresh()}
  else if(a==='rpcopy'){const q=S._rp;if(q){const txt=[['Period '+q.period]].concat([q.head],q.rows).map(r=>r.join('\t')).join('\n');const m=$('#rpm');const ok=()=>{if(m)m.textContent='Copied'};const bad=()=>{if(m)m.textContent='Copy not available here'};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(e){bad()}}}
  else if(a==='mclose')mClose()
@@ -1115,6 +1188,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset&&t.dataset.iv){const v=+t.value;if(v>0)L.iv[t.dataset.iv]=v;else delete L.iv[t.dataset.iv];act(v>0?'Service interval set':'Service interval cleared','',t.dataset.iv+(v>0?': '+v:''));save();refresh()}
+ else if(t.id==='upf'){upPick(t.files&&t.files[0])}
  else if(t.id==='fcat'){S.cat=t.value;render(true)}
  else if(t.id==='cos'){$('#cond').hidden=t.value!=='Delayed'}
  else if(t.id==='pjt'){const c=TOWNS[t.value];if(c){$('#pja').value=c[0];$('#pjo').value=c[1]}}
@@ -1131,6 +1205,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{
  const f=e.target;e.preventDefault();
+ if(f.id==='upf2'){doUpload(f);return}
  if(f.id==='trf'){const id=f.dataset.id,r=rows.find(x=>x.id===id),to=$('#trto').value,d=$('#trd').value,by=$('#trb').value.trim();if(!r||!to||!d)return;
   L.tr.push({i:Date.now(),a:id,from:siteAt(r,d),to,d,by,n:$('#trn').value.trim()});L.by=by;save();mClose();refresh(id)}
  else if(f.id==='cof'){const k=f.dataset.k,w=woAll(rows).find(x=>x.k===k);if(!w)return;const o=$('#cos').value,by=$('#cob').value.trim();
