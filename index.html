@@ -561,7 +561,7 @@ function vUploads(){
     <label>What is it<select id="upt">${['Document','Service record','Pre-start','Reading'].map(t=>`<option ${p.cls.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Date<input type="date" id="upd" value="${p.cls.d||TODAY}" max="${TODAY}"></label><label>Meter reading, if any<input id="upv" type="number" step="any" value="${esc(p.cls.val||'')}" placeholder="hours or km"></label></div>
     <label>Notes<textarea id="upn" rows="2" placeholder="Anything worth noting"></textarea></label>
-    <label>Recorded by (optional)<input id="upby" value="${esc(L.by||'')}" placeholder="Your name"></label>
+    <label>Recorded by (optional)<input id="upby" value="${esc(L.by||'')}" placeholder="Optional"></label>
     <div class="mut">A reading or service updates the asset. Every document is filed below and shown on the asset.</div>
     <div class="mut" id="upmsg"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="upcancel">Cancel</button><button class="btn solid">Save and file</button></div>
@@ -740,7 +740,7 @@ function vActivity(){
  <div class="chips" style="margin-bottom:10px;align-items:center">
   <label class="mut">Period <select id="acp">${[['am','Since 8:00 am today'],['today','Today'],['wk','Last 7 days'],['mo','Last 30 days'],['all','All recorded']].map(o=>`<option value="${o[0]}" ${per===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
   <label class="mut">By <select id="acu"><option value="">Everyone</option>${names.map(n=>`<option ${who===n?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
-  <label class="mut">Recording as <input id="actby" value="${esc(L.by||'')}" placeholder="Your name" style="width:150px"></label>
+  <label class="mut">Recording as <input id="actby" value="${esc(L.by||'')}" placeholder="Optional" style="width:150px"></label>
  </div>
  <p class="mut" style="margin:0 0 10px">${F.length} action${F.length===1?'':'s'}${Object.keys(kinds).length?': '+Object.entries(kinds).map(([k,v])=>v+' '+esc(k.toLowerCase())).join(', '):''}. Only actions saved on this board appear here. Set your name above so your actions are recorded under it.</p>
  <div class="tw"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Asset</th><th>Site</th><th>Detail</th></tr></thead><tbody>${F.map(e=>`<tr><td>${esc(ts(e))}</td><td>${e.by?esc(e.by):'<span class="mut">—</span>'}</td><td>${esc(e.k)}</td><td class="id">${esc(e.a)}${e.desc?'<div class="mut">'+esc(e.desc)+'</div>':''}</td><td class="mut">${esc(e.site)}</td><td>${esc(e.x)}</td></tr>`).join('')||`<tr><td colspan="6" class="mut">No actions recorded ${esc(label)}. Faults, readings, services, transfers, pre-starts, close-outs and similar changes made on this board will be listed here with who made them and when.</td></tr>`}</tbody></table></div></div></div>`}
@@ -1067,7 +1067,7 @@ function projOpen(){
   <label>Project name<input id="pjm" required placeholder="e.g. Mt Marion Flotation &amp; General" maxlength="80"></label>
   <label>Nearest town (sets the map position)<select id="pjt"><option value="">Enter latitude and longitude below</option>${Object.keys(TOWNS).map(t=>`<option>${esc(t)}</option>`).join('')}</select></label>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Latitude<input id="pja" type="number" step="0.0001" min="-45" max="-9" placeholder="-30.7500" required></label><label>Longitude<input id="pjo" type="number" step="0.0001" min="112" max="155" placeholder="121.4700" required></label></div>
-  <label>Recorded by<input id="pjb" required value="${esc(L.by||'')}" placeholder="Your name"></label>
+  <label>Recorded by<input id="pjb" value="${esc(L.by||'')}" placeholder="Optional"></label>
   <div class="mut" id="pjmsg"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Add project</button></div>
  </form>`;
@@ -1082,7 +1082,7 @@ function trOpen(id){
   <label>To site<select id="trto" required>${sites.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
   <label>Transfer date<input type="date" id="trd" value="${TODAY}" max="${TODAY}" required></label>
   <label>Comment<textarea id="trn" rows="2" placeholder="Reason, hire or project reference"></textarea></label>
-  <label>Recorded by<input id="trb" required value="${esc(L.by||'')}" placeholder="Your name"></label>
+  <label>Recorded by<input id="trb" value="${esc(L.by||'')}" placeholder="Optional"></label>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Transfer</button></div>
  </form>`;
  $('#md').classList.add('on');
@@ -1149,7 +1149,7 @@ function coOpen(k){
   <label>Outcome<select id="cos"><option>Not required</option><option>Plant idle</option><option>Covered by another service record</option><option>Delayed</option><option>Other</option></select></label>
   <label id="cond" hidden>New due date (optional)<input type="date" id="cond2" min="${TODAY}"></label>
   <label>Comment<textarea id="con" rows="3" required placeholder="Reason, and the linked service record if any"></textarea></label>
-  <label>Recorded by<input id="cob" required value="${esc(L.by||'')}" placeholder="Your name"></label>
+  <label>Recorded by<input id="cob" value="${esc(L.by||'')}" placeholder="Optional"></label>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Save</button></div>
  </form>`;
  $('#md').classList.add('on');
@@ -1281,8 +1281,7 @@ function appInit(){build();siteSel();render();dbInit()}
 /* === LOGIN GATE === */
 (function(){
 const sty=document.createElement('style');sty.textContent=`body>:not(.app):not(script):not(style):not(.login-overlay):not(#dr):not(#md){display:none!important}.login-overlay{position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center}.login-topbar{width:100%;height:5px;background:#e31e24;flex-shrink:0}.login-center{flex:1;display:flex;align-items:center;justify-content:center;width:100%}.login-box{text-align:center;width:360px;max-width:92vw;padding:2rem}.login-logo img{width:150px;height:auto;margin-bottom:.4rem}.login-tag{font-size:11px;letter-spacing:.3em;color:#555;margin-bottom:1.8rem}.login-box h2{color:#1a1a1a;font-size:1.1rem;font-weight:600;margin:0 0 .2rem}.login-box p{color:#888;font-size:.85rem;margin:0 0 1.5rem}.login-box input{display:block;width:100%;padding:.65rem .9rem;margin-bottom:.7rem;border:1px solid #ddd;border-radius:6px;background:#fff;color:#1a1a1a;font-size:.95rem;box-sizing:border-box}.login-box input:focus{outline:none;border-color:#e31e24}.login-box button{width:100%;padding:.7rem;border:none;border-radius:6px;background:#e31e24;color:#fff;font-weight:600;font-size:1rem;cursor:pointer}.login-box button:hover{background:#c5181d}.login-err{color:#e31e24;font-size:.8rem;min-height:1.2rem;margin-bottom:.5rem}`;document.head.appendChild(sty);
-const USERS={cbonett:'Chris Bonett',tpedder:'Travis Pedder',jsmith:'John Smith',mwilson:'Mark Wilson',dthompson:'David Thompson',slee:'Steve Lee',bmartin:'Brian Martin',rjones:'Robert Jones',kwilliams:'Kevin Williams',abrown:'Andrew Brown'};
-const nm=u=>USERS[u]||u;
+const nm=u=>u;
 const who=document.querySelector('.who');
 if(who){who.id='whobox';who.innerHTML='<b id="whoname" hidden></b><a href="#" id="signout" style="font-size:.75rem;color:#8899a6">Sign out</a>';who.querySelector('#signout').onclick=e=>{e.preventDefault();try{localStorage.removeItem('flanco-maint-login')}catch(x){}setPass('');location.reload()}}
 const enter=u=>{L.by=nm(u);const wn=document.getElementById('whoname');if(wn)wn.textContent=L.by;setPass('flanco');appInit()};
