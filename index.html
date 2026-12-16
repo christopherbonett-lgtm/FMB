@@ -422,7 +422,7 @@ const orgCell=w=>`<b>${esc(w.o)}</b><div class="mut">${esc(w.od)}</div>`;
 const dlPill=w=>w.dl?` <span class="pill p-acc" title="${esc(w.dl.n)}">Delayed${w.dl.nd?' to '+fmt(w.dl.nd):''}</span>`:'';
 const coBtn=w=>`<button class="btn sm" data-act="co" data-k="${esc(w.k)}">Close out</button>`;
 /* ---- global filters ---- */
-const S={upq:[],mp:'all',mk:{'Service record':1,'Repair record':1,'Fault report':1},mv:[160,20,1440,1096],rp:'fy',rf:'',rt:'',rg:'site',mt:'sheets',ms:'loader',cm:TODAY.slice(0,7),cv:'month',day:'',msite:'Kalgoorlie Office',xa:'',tp:'Service record',ts:'',q:'',site:'',wf:'',mf:'',af:'',cat:'',sel:'',sort:{}};
+const S={upq:[],mp:'all',mk:{'Service record':1,'Repair record':1,'Fault report':1},mv:[160,20,1440,1096],rp:'fy',rf:'',rt:'',rg:'site',mt:'sheets',ms:'loader',cm:TODAY.slice(0,7),cv:'month',day:'',msite:'Kalgoorlie Office',xa:'',tp:'Service record',ts:'',q:'',site:'',wf:'',mf:'',af:'',cat:'',sel:'',sort:{},rsk:0,rsf:'',rsg:'cat'};
 const base=(noSite)=>{const q=S.q.toLowerCase();return rows.filter(r=>(noSite||!S.site||r.site===S.site)&&(!q||[r.id,r.rego,r.make,r.type,r.desc,r.site,r.ls?r.ls.v:''].join(' ').toLowerCase().includes(q)))};
 const stPill=r=>({over:r.basis==='meter'?`<span class="pill p-bad">Overdue ${fmtN(-r.rem)} ${r.u}</span>`:`<span class="pill p-bad">Overdue ${-r.left}d</span>`,
  soon:r.basis==='meter'?`<span class="pill p-warn">Due in ${fmtN(r.rem)} ${r.u}</span>`:`<span class="pill p-warn">Due in ${r.left}d</span>`,
@@ -537,9 +537,37 @@ function upAdd(files){
  (async()=>{for(const item of S.upq){if(item.status!=='analysing')continue;const text=await fileText(item.file);item.text=text;item.cls=classify(item.name,text);if(item.status==='analysing')item.status='ready';if(location.hash==='#uploads')render(true)}})();
 }
 const uF=(id,sfx)=>document.getElementById(id+sfx);
-async function doUpload(itemId){
+function upFlags(a,type,val){const f=[];
+ if(type!=='Document'&&!a)f.push('No asset detected — which asset is this for?');
+ if(type==='Reading'&&(val===''||val==null))f.push('No meter reading value found');
+ return f}
+function upClarify(itemId){
+ const item=S.upq.find(x=>x.id===itemId);if(!item)return;
+ const a=uF(item.id,'_a')?uF(item.id,'_a').value:item.cls.asset,type=uF(item.id,'_t')?uF(item.id,'_t').value:item.cls.type,d=(uF(item.id,'_d')?uF(item.id,'_d').value:item.cls.d)||TODAY,val=(uF(item.id,'_v')?uF(item.id,'_v').value:item.cls.val||'').toString().trim();
+ const flags=upFlags(a,type,val);
+ const ao=sel=>A0.map(x=>`<option value="${esc(x.id)}" ${sel===x.id?'selected':''}>${esc(x.id)}${x.rego?' · '+esc(x.rego):''}</option>`).join('');
+ const act2={Reading:'record a meter reading and recompute its next service',['Service record']:'log the service and recompute its next service',['Pre-start']:'record the pre-start (and its hours if given)'}[type]||'file this document against the asset';
+ $('#mp').innerHTML=`<button class="btn sm x" data-act="mclose">Close</button>
+  <h2>Confirm before filing</h2>
+  <p class="mut" style="margin:6px 0 10px"><b style="color:var(--ink,#1a1d24)">${esc(item.name)}</b> couldn't be read cleanly. Confirm the details and I'll ${act2}.</p>
+  ${flags.length?'<ul style="margin:0 0 12px;padding-left:18px;color:var(--bad,#c3161c)">'+flags.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}
+  <form class="f" id="clf" data-id="${item.id}">
+   <label>Asset<select id="cl_a"><option value="">— not linked to an asset —</option>${ao(a)}</select></label>
+   <label>What is it<select id="cl_t">${['Document','Service record','Pre-start','Reading'].map(x=>`<option ${type===x?'selected':''}>${x}</option>`).join('')}</select></label>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Date<input type="date" id="cl_d" value="${esc(d)}" max="${TODAY}"></label><label>Meter reading, if any<input id="cl_v" type="number" step="any" value="${esc(val)}" placeholder="hours or km"></label></div>
+   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px"><button type="button" class="btn" data-act="mclose">Cancel</button><button type="button" class="btn solid" data-act="upconfirm" data-id="${item.id}">Confirm and file</button></div>
+  </form>`;
+ $('#md').classList.add('on')}
+function upConfirm(itemId){
+ const a=$('#cl_a').value,type=$('#cl_t').value,d=$('#cl_d').value,val=$('#cl_v').value;
+ if(uF(itemId,'_a'))uF(itemId,'_a').value=a;if(uF(itemId,'_t'))uF(itemId,'_t').value=type;
+ if(uF(itemId,'_d'))uF(itemId,'_d').value=d;if(uF(itemId,'_v'))uF(itemId,'_v').value=val;
+ const item=S.upq.find(x=>x.id===itemId);if(item)item.cls=Object.assign({},item.cls,{asset:a,type,d,val});
+ mClose();doUpload(itemId,true)}
+async function doUpload(itemId,confirmed){
  const item=S.upq.find(x=>x.id===itemId);if(!item||item.status==='saving')return;const msg=uF(item.id,'_msg');
  const a=uF(item.id,'_a').value,type=uF(item.id,'_t').value,d=uF(item.id,'_d').value||TODAY,val=uF(item.id,'_v').value.trim(),note=uF(item.id,'_n').value.trim(),by=uF(item.id,'_by').value.trim();
+ if(!confirmed){const _f=upFlags(a,type,val);if(_f.length){upClarify(item.id);return}}
  if(!pass()){if(msg)msg.textContent='Enter the save passcode to file this.';askPass();return}
  item.status='saving';if(msg)msg.textContent='Uploading…';
  try{
@@ -550,6 +578,7 @@ async function doUpload(itemId){
   L.up.push({i,a,type,name:item.name,mime:item.mime,size:item.size,url,d,by,note,val:val||''});
   if(type==='Reading'&&val!==''&&a)L.rd.push({i:i+1,a,v:+val,d,by,src:'Upload'});
   if(type==='Service record'&&a){L.done.push({i:i+2,a,d,r:val!==''?+val:null,n:'From upload: '+item.name+(note?' — '+note:''),by});if(val!=='')L.rd.push({i:i+3,a,v:+val,d,by,src:'Service record'})}
+  if(type==='Pre-start'&&val!==''&&a)L.rd.push({i:i+4,a,v:+val,d,by,src:'Pre-start upload'});
   S.upq=S.upq.filter(x=>x.id!==item.id);save();build();render(true);
  }catch(e){item.status='ready';if(msg)msg.textContent='Upload failed — try again.'}
 }
@@ -558,10 +587,11 @@ function upSection(id){const u=allUp().filter(x=>x.a===id).sort((a,b)=>b.i-a.i);
  return '<h3>Uploaded documents</h3><div>'+u.map(x=>`<div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(x.type)}</b> · ${fmt(x.d)}${x.by?' · '+esc(x.by):''}<div>${esc(x.name)} <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(x.url)}" download="${esc(x.name)}">Download</a></div></div>`).join('')+'</div>';
 }
 function upItemCard(p){
- const assetOpts=sel=>A0.map(a=>`<option ${sel===a.id?'selected':''}>${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('');
+ const assetOpts=sel=>A0.map(a=>`<option value="${esc(a.id)}" ${sel===a.id?'selected':''}>${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('');
  if(p.status==='analysing')return `<div class="card" style="margin-bottom:12px"><div class="pad"><b>${esc(p.name)}</b> <span class="mut">${(p.size/1024).toFixed(0)} KB · analysing…</span></div></div>`;
  return `<div class="card" style="margin-bottom:12px"><div class="pad">
   <div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(p.name)}</b> · ${(p.size/1024).toFixed(0)} KB${p.text?' · document analysed':(p.mime.indexOf('image')===0?' · image':'')}</div>
+   ${(()=>{const f=upFlags(p.cls.asset,p.cls.type,p.cls.val||'');return f.length?`<div style="background:#fde8e8;border:1px solid var(--bad,#c3161c);color:#8a1013;border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:12.5px">⚠ Couldn't read this cleanly — check before filing: ${esc(f.join('; '))}</div>`:''})()}
   <form class="f" id="${p.id}_f" data-up="${p.id}">
    <label>Asset<select id="${p.id}_a"><option value="">— not linked to an asset —</option>${assetOpts(p.cls.asset)}</select></label>
    <label>What is it<select id="${p.id}_t">${['Document','Service record','Pre-start','Reading'].map(t=>`<option ${p.cls.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
@@ -629,7 +659,8 @@ const NAV=[['home','Home','<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1
 ['util','Plant Utilisation','<path d="M4 20V9M10 20V4M16 20v-8M22 20H2"/>'],
 ['manuals','Manuals','<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>'],
 ['craig','Craig','<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'],
-['uploads','Uploads','<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/>']];
+['uploads','Uploads','<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/>'],
+['roster','Equipment Roster','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 4v16"/>']];
 const view=()=>{const h=location.hash.slice(1);return NAV.some(n=>n[0]===h)?h:'home'};
 
 /* ---- views ---- */
@@ -1201,12 +1232,95 @@ function coOpen(k){
 const mClose=()=>$('#md').classList.remove('on');
 
 /* ---- render ---- */
+/* ---- Equipment Roster: day-by-day allocation, derived live from assets + board transfers (single source of truth) ---- */
+const rsHue=s=>{let h=5381;for(const c of String(s||''))h=((h*33)^c.charCodeAt(0))>>>0;return h%360};
+function vRoster(){
+ const N=42,start=addD(TODAY,-28+(S.rsk||0)*7);
+ const days=[];for(let i=0;i<N;i++)days.push(addD(start,i));
+ const dow=d=>new Date(U(d)).getUTCDay();
+ let list=base();
+ if(S.rsf)list=list.filter(r=>days.some(d=>siteAt(r,d)===S.rsf));
+ // group
+ const groups={};list.forEach(r=>{const g=S.rsg==='cat'?(r.cat||'Other'):'All equipment';(groups[g]=groups[g]||[]).push(r)});
+ const gnames=Object.keys(groups).sort();
+ const sitesShown=new Set();list.forEach(r=>days.forEach(d=>{const s=siteAt(r,d);if(s)sitesShown.add(s)}));
+ let moved=0;list.forEach(r=>{if(r.trs.some(t=>t.d>=start&&t.d<=days[N-1]))moved++});
+ // header day cells
+ const hd=days.map(d=>{const dd=new Date(U(d)),day=dd.getUTCDate(),we=dow(d)===0||dow(d)===6,td=d===TODAY,fm=day===1||d===start;
+  return `<div class="rs-d${we?' we':''}${td?' td':''}" title="${fmt(d)}">${fm?`<span class="rs-mo">${dd.toLocaleDateString('en-AU',{month:'short',timeZone:'UTC'})}</span>`:''}<b>${day}</b></div>`}).join('');
+ // rows
+ const rowHtml=r=>{
+  const loc=days.map(d=>siteAt(r,d)||'');
+  const segs=[];let i=0;while(i<N){const s=loc[i];let j=i+1;while(j<N&&loc[j]===s)j++;segs.push({s,a:i,len:j-i});i=j}
+  const track=segs.map(sg=>{
+   const col=`grid-column:${sg.a+1}/span ${sg.len}`;
+   if(!sg.s)return `<div class="rs-seg rs-idle" style="${col}" title="Idle / no site">—</div>`;
+   const h=rsHue(sg.s),mv=sg.a>0;
+   return `<div class="rs-seg${mv?' rs-mv':''}" style="${col};--h:${h}" title="${esc(sg.s)} · from ${fmt(days[sg.a])}"><span>${esc(siteName(sg.s))}</span></div>`}).join('');
+  const due=r.st==='over'?'<span class="rs-flag bad" title="Service overdue">●</span>':r.st==='soon'?'<span class="rs-flag warn" title="Service due soon">●</span>':'';
+  const fault=r.open?`<span class="rs-flag bad" title="${r.open} open fault(s)">▲</span>`:'';
+  return `<div class="rs-row"><div class="rs-lc">
+    <button class="rs-id link" data-act="open" data-id="${esc(r.id)}">${esc(r.id)}</button>${due}${fault}
+    <span class="rs-tp">${esc(r.type||r.cat||'')}</span>
+    <button class="rs-tr" data-act="tr" data-id="${esc(r.id)}" title="Record a transfer for ${esc(r.id)}">⇄</button>
+   </div><div class="rs-track" style="--n:${N}">${track}</div></div>`};
+ const body=gnames.map(g=>`<div class="rs-grp"><div class="rs-lc rs-gl">${esc(g)} <span class="mut">${groups[g].length}</span></div><div class="rs-track" style="--n:${N}"></div></div>`+
+   groups[g].slice().sort((a,b)=>a.id.localeCompare(b.id)).map(rowHtml).join('')).join('');
+ const leg=[...sitesShown].sort().slice(0,12).map(s=>`<span class="rs-lg" style="--h:${rsHue(s)}"><i></i>${esc(siteName(s))}</span>`).join('');
+ const siteOpts=['<option value="">All sites</option>'].concat([...sitesShown].sort().map(s=>`<option ${S.rsf===s?'selected':''} value="${esc(s)}">${esc(siteName(s))}</option>`)).join('');
+ return `<style>
+  .rs-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .rs-wrap{background:var(--card,#fff);border:1px solid var(--line,#e4e7ec);border-radius:10px;overflow:auto;max-height:calc(100vh - 220px)}
+  .rs-g{min-width:max-content;--rsdw:36px;--rslc:220px}
+  .rs-row,.rs-grp{display:flex;align-items:stretch;border-bottom:1px solid var(--line,#eceef1);height:40px}
+  .rs-grp{height:30px;background:var(--grey-soft,#f3f4f6);position:sticky;top:52px;z-index:3}
+  .rs-hd{position:sticky;top:0;z-index:5;background:var(--card,#fff);height:52px;border-bottom:1px solid var(--line-strong,#d0d5dd)}
+  .rs-lc{position:sticky;left:0;z-index:2;flex:none;width:var(--rslc);display:flex;align-items:center;gap:6px;padding:0 10px;background:inherit;border-right:1px solid var(--line-strong,#d0d5dd);background:var(--card,#fff)}
+  .rs-grp .rs-lc{background:var(--grey-soft,#f3f4f6)}
+  .rs-gl{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .rs-id{font-family:ui-monospace,Menlo,monospace;font-weight:600;font-size:13px;background:none;border:0;padding:0;cursor:pointer;color:var(--ink,#1a1d24)}
+  .rs-id:hover{text-decoration:underline;color:var(--bad,#c3161c)}
+  .rs-tp{color:var(--mut,#667085);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+  .rs-tr{margin-left:auto;background:none;border:1px solid var(--line-strong,#d0d5dd);border-radius:6px;cursor:pointer;font-size:13px;line-height:1;padding:3px 6px;color:var(--mut,#667085)}
+  .rs-tr:hover{color:var(--bad,#c3161c);border-color:var(--bad,#c3161c)}
+  .rs-flag{font-size:10px;line-height:1}.rs-flag.bad{color:var(--bad,#c3161c)}.rs-flag.warn{color:var(--warn,#b45309)}
+  .rs-hd .rs-days,.rs-track{display:grid;grid-template-columns:repeat(var(--n),var(--rsdw));flex:none;align-items:stretch}
+  .rs-hd .rs-days{grid-template-columns:repeat(${N},var(--rsdw))}
+  .rs-d{display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--line,#eceef1);font-size:11px;color:var(--mut,#667085)}
+  .rs-d b{font-size:13px;color:var(--ink,#1a1d24);font-weight:600}
+  .rs-d.we{background:var(--grey-soft,#f6f7f9)}.rs-d.td{background:#fff6d6}
+  .rs-mo{font-size:9px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:var(--bad,#c3161c)}
+  .rs-seg{height:100%;display:flex;align-items:center;justify-content:center;padding:0 5px;font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap;box-shadow:inset -1px 0 0 var(--card,#fff);
+    background:hsl(var(--h) 72% 88%);color:hsl(var(--h) 55% 28%)}
+  .rs-seg>span{overflow:hidden;text-overflow:ellipsis}
+  .rs-seg.rs-mv{box-shadow:inset 3px 0 0 hsl(var(--h) 55% 40%),inset -1px 0 0 var(--card,#fff)}
+  .rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 6px,#e8eaed 6px 12px);color:#9aa1ad;font-weight:400}
+  .rs-leg{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 0}
+  .rs-lg{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut,#667085)}
+  .rs-lg i{width:12px;height:12px;border-radius:3px;background:hsl(var(--h) 72% 85%);border:1px solid hsl(var(--h) 55% 60%)}
+ </style>
+ <div class="card"><h2>Equipment Roster <span class="mut">who's where, day by day — built live from allocations and board transfers</span></h2>
+  <div class="pad">
+   <div class="rs-bar">
+    <div class="range"><button class="btn sm" data-act="rsk" data-d="-1">‹ Earlier</button><button class="btn sm" data-act="rsk" data-d="0">Today</button><button class="btn sm" data-act="rsk" data-d="1">Later ›</button></div>
+    <label class="mut">Site <select id="rsf">${siteOpts}</select></label>
+    <label class="mut">Group <select id="rsg"><option value="cat" ${S.rsg==='cat'?'selected':''}>By category</option><option value="flat" ${S.rsg==='flat'?'selected':''}>All together</option></select></label>
+    <span class="mut">${days[0]===start?fmt(start):''} – ${fmt(days[N-1])} · ${list.length} assets · ${moved} moved in view</span>
+   </div>
+   <div class="rs-wrap"><div class="rs-g">
+    <div class="rs-row rs-hd"><div class="rs-lc">Asset</div><div class="rs-days">${hd}</div></div>
+    ${body||'<div class="rs-row"><div class="rs-lc">No assets</div><div class="rs-track" style="--n:'+N+'"></div></div>'}
+   </div></div>
+   <div class="rs-leg">${leg}</div>
+   <p class="mut" style="margin:10px 0 0">Enter a transfer once (here with ⇄, or on an asset) and it updates the board, Plant Utilisation and this roster together — no double entry.</p>
+  </div></div>`;
+}
 function render(keep){
  const v=view();
  $('#nav').innerHTML=NAV.map(n=>`<a href="#${n[0]}" class="${n[0]===v?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${n[2]}</svg>${n[1]}</a>`).join('');
  $('#ttl').textContent=NAV.find(n=>n[0]===v)[1];
  const list=base();
- const f={home:vHome,workorders:vWO,assets:vAssets,maintenance:vMaint,readings:vReadings,history:vHistory,requests:vRequests,insights:vInsights,manuals:vManuals,reports:vReports,util:vUtil,craig:vCraig,calendar:vCal,map:vMap,uploads:vUploads}[v];
+ const f={home:vHome,workorders:vWO,assets:vAssets,maintenance:vMaint,readings:vReadings,history:vHistory,requests:vRequests,insights:vInsights,manuals:vManuals,reports:vReports,util:vUtil,craig:vCraig,calendar:vCal,map:vMap,uploads:vUploads,roster:vRoster}[v];
  const st=document.scrollingElement.scrollTop;
  document.querySelector('.top').hidden=v==='craig';
  $('#main').innerHTML=f(list);
@@ -1236,6 +1350,8 @@ document.addEventListener('click',e=>{
  else if(a==='gosite'){S.site=t.dataset.s;$('#fsite').value=S.site;render(true)}
  else if(a==='co')coOpen(t.dataset.k)
  else if(a==='tr')trOpen(id)
+ else if(a==='rsk'){const d=t.dataset.d;S.rsk=d==='0'?0:(S.rsk||0)+(+d);render(true)}
+ else if(a==='upconfirm')upConfirm(id)
  else if(a==='projnew')projOpen()
  else if(a==='upall')doUploadAll()
  else if(a==='updrop'){S.upq=S.upq.filter(x=>x.id!==id);render(true)}
@@ -1279,6 +1395,8 @@ document.addEventListener('change',e=>{
  else if(t.id==='rpg'){S.rg=t.value;render(true)}
  else if(t.id==='rpf'){S.rf=t.value;render(true)}
  else if(t.id==='rpt'){S.rt=t.value;render(true)}
+ else if(t.id==='rsf'){S.rsf=t.value;render(true)}
+ else if(t.id==='rsg'){S.rsg=t.value;render(true)}
 });
 document.addEventListener('submit',e=>{
  const f=e.target;e.preventDefault();
