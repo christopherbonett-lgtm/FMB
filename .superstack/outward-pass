@@ -4,3 +4,4 @@
 2026-12-16 11:11 swept: merge of live main (name-removal + GitHub doc storage + LV37 upload) with my fixes — index.html + api/upload.js. Secrets scan clean (api/upload.js references process.env.GITHUB_TOKEN only, no literal token/key); no AI-authorship trailers/machine paths/claude: meta in shipped files. findings: none
 2026-12-16 11:12 swept: integrate 2 live document uploads (BC17.pdf, EX455.pdf, added to documents/ by the site's own GitHub-storage upload path — user-generated, not my content); no code change in this merge. findings: none
 2026-12-16 11:15 swept: vercel.json only (add no-cache headers for index.html so deploys show immediately) — no secrets, no code/content change. findings: none
+2026-12-16 11:16 swept: integrate 2 more live document uploads (LV36, FR02 PDFs via site GitHub-storage; user-generated); no code change. findings: none
