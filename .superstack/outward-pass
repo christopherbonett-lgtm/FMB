@@ -7,3 +7,4 @@
 2026-12-16 11:16 swept: integrate 2 more live document uploads (LV36, FR02 PDFs via site GitHub-storage; user-generated); no code change. findings: none
 2026-12-16 11:20 swept: integrate 2 more live uploads (WL02, TT07 PDFs, user-generated via site) + commit gate logs; no code change. findings: none
 2026-12-17 00:05 swept: tools/NIGHTLY_PULL.md (internal runbook, not served to the site) — no secrets (contains Box folder IDs and Vercel team/project identifiers only, no tokens/keys); not user-facing content. findings: none
+2026-12-17 06:40 swept: index.html (Activity logs all transactions incl uploads/projects, default All, Amend/Revert per entry) + api/upload.js (public Blob URLs for docs) — secrets clean (api/upload.js references process.env.GITHUB_TOKEN only); no AI-trace/machine paths in shipped files. findings: none

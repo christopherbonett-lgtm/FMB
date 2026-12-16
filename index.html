@@ -548,7 +548,6 @@ async function doUpload(itemId){
   L.up.push({i,a,type,name:item.name,mime:item.mime,size:item.size,url,d,by,note,val:val||''});
   if(type==='Reading'&&val!==''&&a)L.rd.push({i:i+1,a,v:+val,d,by,src:'Upload'});
   if(type==='Service record'&&a){L.done.push({i:i+2,a,d,r:val!==''?+val:null,n:'From upload: '+item.name+(note?' — '+note:''),by});if(val!=='')L.rd.push({i:i+3,a,v:+val,d,by,src:'Service record'})}
-  act('Document uploaded',type,(a?a+' · ':'')+item.name);
   S.upq=S.upq.filter(x=>x.id!==item.id);save();build();render(true);
  }catch(e){item.status='ready';if(msg)msg.textContent='Upload failed — try again.'}
 }
@@ -585,6 +584,35 @@ document.addEventListener('dragover',e=>{if(e.target.closest&&e.target.closest('
 document.addEventListener('dragenter',e=>{const d=e.target.closest&&e.target.closest('#updz');if(d)d.classList.add('over')});
 document.addEventListener('dragleave',e=>{const d=e.target.closest&&e.target.closest('#updz');if(d&&!d.contains(e.relatedTarget))d.classList.remove('over')});
 document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('#updz');if(d){e.preventDefault();d.classList.remove('over');upAdd(e.dataTransfer&&e.dataTransfer.files)}});
+function recFind(src,id){const arr=src==='proj'?L.proj:L[src];return (arr||[]).find(x=>String(x.i)===String(id))}
+const AMNM={faults:'fault',rd:'reading',done:'service record',tr:'transfer',up:'document',proj:'project'};
+function actBtns(e){
+ if(['faults','rd','done','tr','up','proj'].includes(e.src))return `<button class="btn sm" data-act="amend" data-src="${e.src}" data-id="${esc(String(e.id))}">Amend</button> <button class="btn sm" data-act="revert" data-src="${e.src}" data-id="${esc(String(e.id))}">Revert</button>`;
+ if(e.src==='wo')return `<button class="btn sm" data-act="woreopen" data-k="${esc(String(e.id))}">Revert</button>`;
+ if(e.src==='log')return `<button class="btn sm" data-act="logdel" data-id="${esc(String(e.id))}">Remove</button>`;
+ return '';
+}
+function revertRec(src,id){const nm=AMNM[src]||'entry';const r=recFind(src,id);if(!r)return;if(!confirm('Revert this '+nm+'? It will be removed from the board.'))return;
+ if(src==='proj')L.proj=L.proj.filter(x=>String(x.i)!==String(id));else L[src]=L[src].filter(x=>String(x.i)!==String(id));
+ act('Reverted '+nm,r.a||'',String(r.name||r.type||r.t||'').slice(0,60));save();build();render(true)}
+function amendOpen(src,id){const r=recFind(src,id);if(!r)return;const ao=sel=>A0.map(x=>`<option ${sel===x.id?'selected':''}>${esc(x.id)}</option>`).join('');let fs='';
+ if(src==='rd')fs=`<label>Reading<input id="am_v" type="number" step="any" value="${esc(String(r.v))}"></label><label>Date<input id="am_d" type="date" value="${esc(r.d||'')}" max="${TODAY}"></label>`;
+ else if(src==='faults')fs=`<label>Severity<select id="am_sev">${['Low','Medium','High','Critical'].map(x=>`<option ${r.sev===x?'selected':''}>${x}</option>`).join('')}</select></label><label>Detail<textarea id="am_t" rows="2">${esc(r.t||'')}</textarea></label>`;
+ else if(src==='done')fs=`<label>Date<input id="am_d" type="date" value="${esc(r.d||'')}" max="${TODAY}"></label><label>Reading at service<input id="am_r" type="number" step="any" value="${r.r!=null?esc(String(r.r)):''}"></label><label>Note<textarea id="am_n" rows="2">${esc(r.n||'')}</textarea></label>`;
+ else if(src==='tr')fs=`<label>Note<textarea id="am_n" rows="2">${esc(r.n||'')}</textarea></label>`;
+ else if(src==='up')fs=`<label>Asset<select id="am_a"><option value="">— none —</option>${ao(r.a)}</select></label><label>Type<select id="am_tp">${['Document','Service record','Pre-start','Reading'].map(x=>`<option ${r.type===x?'selected':''}>${x}</option>`).join('')}</select></label>`;
+ else if(src==='proj')fs=`<label>Name<input id="am_nm" value="${esc(r.name||'')}"></label><label>Latitude<input id="am_la" type="number" step="0.0001" value="${r.lat!=null?esc(String(r.lat)):''}"></label><label>Longitude<input id="am_lo" type="number" step="0.0001" value="${r.lng!=null?esc(String(r.lng)):''}"></label>`;
+ $('#mp').innerHTML=`<button class="btn sm x" data-act="mclose">Close</button><h2>Amend ${esc(AMNM[src]||'entry')}</h2><form class="f" id="amf" data-src="${src}" data-id="${esc(String(id))}" style="margin-top:12px">${fs}<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Save change</button></div></form>`;
+ $('#md').classList.add('on')}
+function amendSave(f){const src=f.dataset.src,id=f.dataset.id,r=recFind(src,id);if(r){
+  if(src==='rd'){r.v=+$('#am_v').value;r.d=$('#am_d').value||r.d}
+  else if(src==='faults'){r.sev=$('#am_sev').value;r.t=$('#am_t').value.trim()}
+  else if(src==='done'){r.d=$('#am_d').value||r.d;const rv=$('#am_r').value;r.r=rv!==''?+rv:null;r.n=$('#am_n').value.trim()}
+  else if(src==='tr'){r.n=$('#am_n').value.trim()}
+  else if(src==='up'){r.a=$('#am_a').value;r.type=$('#am_tp').value}
+  else if(src==='proj'){r.name=$('#am_nm').value.trim();const la=$('#am_la').value,lo=$('#am_lo').value;r.lat=la!==''?+la:null;r.lng=lo!==''?+lo:null}
+  act('Amended '+(AMNM[src]||'entry'),r.a||'','');save();build();render(true)}
+ mClose()}
 const NAV=[['home','Home','<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>'],
 ['assets','Assets','<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>'],
 ['workorders','Work Orders','<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>'],
@@ -726,24 +754,26 @@ function vRequests(list){
 }
 function actList(){
  const now=new Date(),d8=new Date(now);d8.setHours(8,0,0,0);
- const w={am:[d8.getTime(),'since 8:00 am today'],today:[new Date(now).setHours(0,0,0,0),'today'],wk:[now.getTime()-7*864e5,'the last 7 days'],mo:[now.getTime()-30*864e5,'the last 30 days'],all:[0,'all recorded']}[S.acp||'am']||[0,'all recorded'];
+ const w={am:[d8.getTime(),'since 8:00 am today'],today:[new Date(now).setHours(0,0,0,0),'today'],wk:[now.getTime()-7*864e5,'the last 7 days'],mo:[now.getTime()-30*864e5,'the last 30 days'],all:[0,'all recorded']}[S.acp||'all']||[0,'all recorded'];
  const from=w[0],E=[],valid=t=>t>1e12&&t<4e12;
  const site=a=>{const r=rows.find(x=>x.id===a);return r?r.site:''};
  const desc=a=>{const r=rows.find(x=>x.id===a);return r?(r.desc||''):''};
- const add=(t,k,a,by,x,ex)=>E.push({t,k,a,by:by||'',x:x||'',site:site(a),desc:desc(a),ex:ex||''});
- L.faults.forEach(f=>{if(valid(f.i))add(f.i,f.src==='Request'?'Request raised':'Fault logged',f.a,f.by,(f.sev?f.sev+' · ':'')+(f.t||''))});
- L.rd.forEach(r=>{if(valid(r.i)&&r.src!=='Service record')add(r.i,r.src==='Imported'?'Reading imported':'Reading entered',r.a,r.by,fmtN(r.v)+' (dated '+fmt(r.d)+')')});
- L.done.forEach(r=>{if(valid(r.i))add(r.i,'Service recorded',r.a,r.by,fmt(r.d)+(r.r!=null?' · '+fmtN(r.r):'')+(r.n?' · '+r.n:''))});
- L.tr.forEach(r=>{if(valid(r.i))add(r.i,'Asset transferred',r.a,r.by,(r.from||'?')+' to '+(r.to||'?')+(r.n?' · '+r.n:''))});
- L.log.forEach(g=>add(g.t,g.k,g.a,g.by,g.x));
+ const add=(t,k,a,by,x,ex,src,id)=>E.push({t,k,a,by:by||'',x:x||'',site:site(a),desc:desc(a),ex:ex||'',src:src||'',id:id!=null?id:''});
+ L.faults.forEach(f=>{if(valid(f.i))add(f.i,f.src==='Request'?'Request raised':'Fault logged',f.a,f.by,(f.sev?f.sev+' · ':'')+(f.t||''),'','faults',f.i)});
+ L.rd.forEach(r=>{if(valid(r.i)&&r.src!=='Service record')add(r.i,r.src==='Imported'?'Reading imported':'Reading entered',r.a,r.by,fmtN(r.v)+' (dated '+fmt(r.d)+')','','rd',r.i)});
+ L.done.forEach(r=>{if(valid(r.i))add(r.i,'Service recorded',r.a,r.by,fmt(r.d)+(r.r!=null?' · '+fmtN(r.r):'')+(r.n?' · '+r.n:''),'','done',r.i)});
+ L.tr.forEach(r=>{if(valid(r.i))add(r.i,'Asset transferred',r.a,r.by,(r.from||'?')+' to '+(r.to||'?')+(r.n?' · '+r.n:''),'','tr',r.i)});
+ L.up.forEach(u=>{if(valid(u.i))add(u.i,'Document uploaded',u.a,u.by,(u.type||'Document')+(u.name?' · '+u.name:''),'','up',u.i)});
+ L.proj.forEach(pr=>{const pt=pr.t||pr.i;if(valid(pt))add(pt,'Project added',((pr.no||'')+' '+(pr.name||'')).trim(),pr.by,'','','proj',pr.i)});
+ L.log.forEach(g=>add(g.t,g.k,g.a,g.by,g.x,'','log',g.i));
  const logged=new Set(L.log.filter(g=>g.r).map(g=>g.r));
  Object.entries(L.wo).forEach(([k,c])=>{if(logged.has(k))return;const wo=woAll(rows).find(x=>x.k===k);const dm=parseD(c.d)||c.d;if(!dm)return;
   const t=new Date(dm+'T00:00:00').getTime();const dayStart=new Date(from).setHours(0,0,0,0);if(from&&t<dayStart)return;
-  add(t,'Work order closed out',wo&&wo.a||'',c.by,c.s+(c.n?': '+c.n:''),'time')});
+  add(t,'Work order closed out',wo&&wo.a||'',c.by,c.s+(c.n?': '+c.n:''),'time','wo',k)});
  return {E:E.filter(e=>e.t>=from||(e.ex&&e.t>=new Date(from).setHours(0,0,0,0))).sort((a,b)=>b.t-a.t),label:w[1]};
 }
 function vActivity(){
- const {E,label}=actList(),per=S.acp||'am',who=S.acu||'';
+ const {E,label}=actList(),per=S.acp||'all',who=S.acu||'';
  const all=E.map(e=>e.by||'Name not recorded'),names=[...new Set(all)].sort();
  const F=who?E.filter(e=>(e.by||'Name not recorded')===who):E;
  const kinds={};F.forEach(e=>kinds[e.k]=(kinds[e.k]||0)+1);
@@ -755,7 +785,7 @@ function vActivity(){
   <label class="mut">Recording as <input id="actby" value="${esc(L.by||'')}" placeholder="Optional" style="width:150px"></label>
  </div>
  <p class="mut" style="margin:0 0 10px">${F.length} action${F.length===1?'':'s'}${Object.keys(kinds).length?': '+Object.entries(kinds).map(([k,v])=>v+' '+esc(k.toLowerCase())).join(', '):''}. Only actions saved on this board appear here. Set your name above so your actions are recorded under it.</p>
- <div class="tw"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Asset</th><th>Site</th><th>Detail</th></tr></thead><tbody>${F.map(e=>`<tr><td>${esc(ts(e))}</td><td>${e.by?esc(e.by):'<span class="mut">—</span>'}</td><td>${esc(e.k)}</td><td class="id">${esc(e.a)}${e.desc?'<div class="mut">'+esc(e.desc)+'</div>':''}</td><td class="mut">${esc(e.site)}</td><td>${esc(e.x)}</td></tr>`).join('')||`<tr><td colspan="6" class="mut">No actions recorded ${esc(label)}. Faults, readings, services, transfers, pre-starts, close-outs and similar changes made on this board will be listed here with who made them and when.</td></tr>`}</tbody></table></div></div></div>`}
+ <div class="tw"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Asset</th><th>Site</th><th>Detail</th><th></th></tr></thead><tbody>${F.map(e=>`<tr><td>${esc(ts(e))}</td><td>${e.by?esc(e.by):'<span class="mut">—</span>'}</td><td>${esc(e.k)}</td><td class="id">${esc(e.a)}${e.desc?'<div class="mut">'+esc(e.desc)+'</div>':''}</td><td class="mut">${esc(e.site)}</td><td>${esc(e.x)}</td><td style="white-space:nowrap">${actBtns(e)}</td></tr>`).join('')||`<tr><td colspan="6" class="mut">No actions recorded ${esc(label)}. Faults, readings, services, transfers, pre-starts, close-outs and similar changes made on this board will be listed here with who made them and when.</td></tr>`}</tbody></table></div></div></div>`}
 function vInsights(list){
  const bySite={};list.forEach(r=>{(bySite[r.site]=bySite[r.site]||{over:0,soon:0,ok:0,other:0})[['over','soon','ok'].includes(r.st)?r.st:'other']++});
  const sites=Object.entries(bySite).sort((a,b)=>(b[1].over+b[1].soon)-(a[1].over+a[1].soon)).slice(0,10);
@@ -1207,6 +1237,10 @@ document.addEventListener('click',e=>{
  else if(a==='projnew')projOpen()
  else if(a==='upall')doUploadAll()
  else if(a==='updrop'){S.upq=S.upq.filter(x=>x.id!==id);render(true)}
+ else if(a==='amend')amendOpen(t.dataset.src,t.dataset.id)
+ else if(a==='revert')revertRec(t.dataset.src,t.dataset.id)
+ else if(a==='woreopen'){const k=t.dataset.k;if(confirm('Reopen this work order? The close-out is reverted.')){delete L.wo[k];act('Work order reopened','',k);save();build();render(true)}}
+ else if(a==='logdel'){const id2=t.dataset.id;if(confirm('Remove this entry from the activity log?')){L.log=L.log.filter(g=>String(g.i)!==String(id2));save();render(true)}}
  else if(a==='trundo'){const q=L.tr.find(x=>x.i==t.dataset.i);if(q)act('Transfer removed',q.a,(q.from||'')+' to '+(q.to||''));L.tr=L.tr.filter(x=>x.i!=t.dataset.i);save();refresh()}
  else if(a==='rpcopy'){const q=S._rp;if(q){const txt=[['Period '+q.period]].concat([q.head],q.rows).map(r=>r.join('\t')).join('\n');const m=$('#rpm');const ok=()=>{if(m)m.textContent='Copied'};const bad=()=>{if(m)m.textContent='Copy not available here'};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(e){bad()}}}
  else if(a==='mclose')mClose()
@@ -1247,6 +1281,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>{
  const f=e.target;e.preventDefault();
  if(f.dataset&&f.dataset.up){doUpload(f.dataset.up);return}
+ if(f.id==='amf'){amendSave(f);return}
  if(f.id==='trf'){const id=f.dataset.id,r=rows.find(x=>x.id===id),to=$('#trto').value,d=$('#trd').value,by=$('#trb').value.trim();if(!r||!to||!d)return;
   L.tr.push({i:Date.now(),a:id,from:siteAt(r,d),to,d,by,n:$('#trn').value.trim()});L.by=by;save();mClose();refresh(id)}
  else if(f.id==='cof'){const k=f.dataset.k,w=woAll(rows).find(x=>x.k===k);if(!w)return;const o=$('#cos').value,by=$('#cob').value.trim();
@@ -1258,7 +1293,7 @@ document.addEventListener('submit',e=>{
   let la=null,lo=null;
   if(av!==''||ov!==''){la=+av;lo=+ov;if(!(la<=-9&&la>=-45&&lo>=112&&lo<=155)){m.textContent='If you enter coordinates they must be in Australia (lat -45 to -9, long 112 to 155) — or leave both blank';return}}
   const lab=(no+' '+nm).trim();if(allSites().some(x=>x.toLowerCase()===lab.toLowerCase())){m.textContent='That project is already on the board';return}
-  L.proj.push({i:Date.now(),no,name:nm,lat:la,lng:lo,by,t:Date.now()});if(by)L.by=by;act('Project added','',lab);save();build();mClose();render(true)}
+  L.proj.push({i:Date.now(),no,name:nm,lat:la,lng:lo,by,t:Date.now()});if(by)L.by=by;save();build();mClose();render(true)}
  else if(f.id==='ff'){const id=f.dataset.id;L.faults.push({i:Date.now(),by:L.by||'',a:id,t:$('#ft').value.trim(),src:$('#fsrc').value,sev:$('#fsev').value,d:TODAY,closed:null});save();refresh(id)}
  else if(f.id==='rf'){const id=f.dataset.id;L.rd.push({i:Date.now(),by:L.by||'',a:id,v:+$('#rv').value,d:parseD($('#rd').value)||TODAY,src:'Entered in board'});save();refresh(id)}
  else if(f.id==='sf'){const id=f.dataset.id,rv=$('#sr').value;L.done.push({i:Date.now(),by:L.by||'',a:id,d:$('#sd').value,r:rv===''?null:+rv,n:$('#sn').value.trim()});
