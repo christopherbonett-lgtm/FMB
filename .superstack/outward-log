@@ -6,3 +6,5 @@
 2026-12-16T11:15:07 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=git merge --no-edit origin/main >/dev/null 2>&1; echo "merge-exit=$? head=$(git 
 2026-12-16T11:16:49 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=git merge --no-edit origin/main >/dev/null 2>&1; echo "merge-exit=$? head=$(git 
 2026-12-17T06:08:39 gate=outward BOUNCE verb=git -c push.negotiate=true push cmd=cd /home/claude/fmb && echo "2026-12-17 00:00 swept: tools/NIGHTLY_PULL.md (inte
+2026-12-17T06:09:17 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=cd /home/claude/fmb && git -c push.negotiate=true push origin main 2>&1 | tail -
+2026-12-17T06:10:43 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=cd /home/claude/fmb && git add -A .superstack && git commit -q -m "gate logs" &&
