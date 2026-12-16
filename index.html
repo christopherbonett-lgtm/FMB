@@ -292,7 +292,7 @@ function items(){const m={};LISTS.forEach(c=>L[c].forEach(x=>m[c+'/'+x.i]=x));
  Object.entries(L.pre).forEach(([a,c])=>m['pre/'+hid(a)]=Object.assign({},c,{a}));
  Object.keys(L.clr).forEach(a=>m['clr/'+hid(a)]={a});
  Object.entries(L.iv).forEach(([k,v])=>m['iv/'+hid(k)]={k,v});return m}
-function fromR(){const n={faults:[],rd:[],done:[],tr:[],log:[],proj:[],wo:{},pre:{},clr:{},iv:{}};
+function fromR(){const n={faults:[],rd:[],done:[],tr:[],log:[],proj:[],up:[],wo:{},pre:{},clr:{},iv:{}};
  for(const p in R){const c=p.split('/')[0],o=JSON.parse(R[p]);
   if(LISTS.includes(c))n[c].push(o);
   else if(c==='wo'){const k=o.k;delete o.k;n.wo[k]=o}
