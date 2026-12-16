@@ -5,3 +5,4 @@
 2026-12-16 11:12 swept: integrate 2 live document uploads (BC17.pdf, EX455.pdf, added to documents/ by the site's own GitHub-storage upload path — user-generated, not my content); no code change in this merge. findings: none
 2026-12-16 11:15 swept: vercel.json only (add no-cache headers for index.html so deploys show immediately) — no secrets, no code/content change. findings: none
 2026-12-16 11:16 swept: integrate 2 more live document uploads (LV36, FR02 PDFs via site GitHub-storage; user-generated); no code change. findings: none
+2026-12-16 11:20 swept: integrate 2 more live uploads (WL02, TT07 PDFs, user-generated via site) + commit gate logs; no code change. findings: none
