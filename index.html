@@ -60,7 +60,10 @@ th{font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap;border-bo
 th.s{cursor:pointer}th.s::after{content:" ↕";opacity:.35}th.asc::after{content:" ↑"}th.desc::after{content:" ↓"}
 tbody tr:nth-child(even){background:var(--zebra)}
 tbody tr[data-act="open"]{cursor:pointer}
-tbody tr[data-act="open"]:hover,tbody tr.hl{background:var(--hi)}
+tbody tr[data-act="open"]:hover,tbody tr.rowsel{background:var(--hi)}
+.updz{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;transition:border-color .15s,background .15s}
+.updz.over{border-color:var(--accent);background:var(--accent-soft)}
+.updz b{display:block;margin-bottom:4px}
 .mono{font-family:var(--mono);font-size:12.5px}.mut{color:var(--mute);font-size:12px}.id{font-weight:700}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .p-bad{background:var(--bad-soft);color:var(--bad)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-ok{background:var(--ok-soft);color:var(--ok)}.p-grey{background:var(--grey-soft);color:var(--grey)}.p-acc{background:var(--accent-soft);color:var(--accent)}
@@ -304,7 +307,7 @@ async function dbInit(){
  setSy('conn');
  try{const o=await(await fetch('/api/data',{cache:'no-store'})).json();R={};for(const p in o)R[p]=JSON.stringify(o[p]);fromR();localCopy();setSy(pass()?'live':'view');softRefresh()}
  catch(e){setSy('err','Could not reach shared storage')}
- if(POLL)clearInterval(POLL);POLL=setInterval(pollOnce,10000);
+ if(POLL)clearInterval(POLL);POLL=setInterval(pollOnce,4000);
  const sp=document.getElementById('sync');if(sp)sp.addEventListener('click',()=>{if(pass()){if(confirm('Stop recording as a saver on this device? You can re-enter the passcode anytime.')){setPass('');setSy('view')}}else askPass()})
 }
 
@@ -391,7 +394,7 @@ const orgCell=w=>`<b>${esc(w.o)}</b><div class="mut">${esc(w.od)}</div>`;
 const dlPill=w=>w.dl?` <span class="pill p-acc" title="${esc(w.dl.n)}">Delayed${w.dl.nd?' to '+fmt(w.dl.nd):''}</span>`:'';
 const coBtn=w=>`<button class="btn sm" data-act="co" data-k="${esc(w.k)}">Close out</button>`;
 /* ---- global filters ---- */
-const S={mp:'all',mk:{'Service record':1,'Repair record':1,'Fault report':1},mv:[160,20,1440,1096],rp:'fy',rf:'',rt:'',rg:'site',mt:'sheets',ms:'loader',cm:TODAY.slice(0,7),cv:'month',day:'',msite:'Kalgoorlie Office',xa:'',tp:'Service record',ts:'',q:'',site:'',wf:'',mf:'',af:'',cat:'',sel:'',sort:{}};
+const S={upq:[],mp:'all',mk:{'Service record':1,'Repair record':1,'Fault report':1},mv:[160,20,1440,1096],rp:'fy',rf:'',rt:'',rg:'site',mt:'sheets',ms:'loader',cm:TODAY.slice(0,7),cv:'month',day:'',msite:'Kalgoorlie Office',xa:'',tp:'Service record',ts:'',q:'',site:'',wf:'',mf:'',af:'',cat:'',sel:'',sort:{}};
 const base=(noSite)=>{const q=S.q.toLowerCase();return rows.filter(r=>(noSite||!S.site||r.site===S.site)&&(!q||[r.id,r.rego,r.make,r.type,r.desc,r.site,r.ls?r.ls.v:''].join(' ').toLowerCase().includes(q)))};
 const stPill=r=>({over:r.basis==='meter'?`<span class="pill p-bad">Overdue ${fmtN(-r.rem)} ${r.u}</span>`:`<span class="pill p-bad">Overdue ${-r.left}d</span>`,
  soon:r.basis==='meter'?`<span class="pill p-warn">Due in ${fmtN(r.rem)} ${r.u}</span>`:`<span class="pill p-warn">Due in ${r.left}d</span>`,
@@ -474,11 +477,11 @@ function vUtil(){
  <div class="card"><h2>Transfers applied <span class="mut">days counted on the new job from the transfer date, until the asset's next transfer or today</span></h2><div class="tw"><table><thead><tr><th>Transfer date</th><th>Asset</th><th>From</th><th>To</th><th>Days moved${per==='all'?'':' in period'}</th><th>By</th><th>Register</th></tr></thead><tbody>${trs.map(t=>{const u=M.unit[t.a];const r=rows.find(x=>x.id===t.a);return `<tr><td>${fmt(t.d)}</td><td class="id">${esc(t.a)}<div class="mut">${esc(u?u[8]:(r&&r.desc)||'')}</div></td><td>${esc(t.from||'')}</td><td>${esc(t.to||'')}</td><td>${Math.round(mvBy[t.i]||0)}</td><td>${t.by?esc(t.by):'<span class="mut">Not recorded</span>'}</td><td class="mut">${u?'On register':'Not on allocation register: days counted, no hire rate'}</td></tr>`}).join('')||'<tr><td colspan="7" class="mut">No transfers recorded yet. Transfers made from an asset on the Assets page appear here and update every figure on this page.</td></tr>'}</tbody></table></div></div>`;
 }
 
-/* ---- Uploads: drop any document, route it to an asset, update readings/services, keep the original ---- */
+/* ---- Uploads: drag in any documents, analyse them, route to an asset, update readings/services, keep originals ---- */
 let PDFJS=null;
 function loadPdfjs(){if(PDFJS)return PDFJS;PDFJS=new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}res(window.pdfjsLib||null)};sc.onerror=()=>res(null);document.head.appendChild(sc)});return PDFJS}
-async function pdfText(file){try{const lib=await loadPdfjs();if(!lib)return'';const data=await file.arrayBuffer();const pdf=await lib.getDocument({data}).promise;let t='';const n=Math.min(pdf.numPages,6);for(let i=1;i<=n;i++){const pg=await pdf.getPage(i);const c=await pg.getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}return t}catch(e){return''}}
-async function fileText(file){const n=(file.name||'').toLowerCase();if(file.type==='application/pdf'||n.endsWith('.pdf'))return await pdfText(file);if(/^text\//.test(file.type)||/\.(txt|csv|json|md|log)$/.test(n)){try{return await file.text()}catch(e){return''}}return''}
+async function pdfText(file){try{const lib=await loadPdfjs();if(!lib)return'';const data=await file.arrayBuffer();const pdf=await lib.getDocument({data}).promise;let t='';const n=Math.min(pdf.numPages,30);for(let i=1;i<=n;i++){const pg=await pdf.getPage(i);const c=await pg.getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}return t}catch(e){return''}}
+async function fileText(file){const n=(file.name||'').toLowerCase();if(file.type==='application/pdf'||n.endsWith('.pdf'))return await pdfText(file);if(/^text\//.test(file.type)||/\.(txt|csv|json|md|log|tsv)$/.test(n)){try{return await file.text()}catch(e){return''}}return''}
 function classify(name,text){
  const hay=((name||'')+' '+(text||'')).toUpperCase();
  let asset='';
@@ -488,63 +491,72 @@ function classify(name,text){
  if(/PRE-?\s?START/.test(hay))type='Pre-start';
  else if(/\b(SERVICE|INVOICE|REPAIR|WORK ?ORDER|INSPECTION)\b/.test(hay))type='Service record';
  else if(/\b(ODO|ODOMETER|HOURS?|HRS|READING|KMS?)\b/.test(hay))type='Reading';
- let val='';const m=hay.match(/(\d[\d,]{1,8})\s*(HRS?|HOURS|KMS?)\b/);if(m)val=m[1].replace(/,/g,'');
+ let val='';const m=hay.match(/(\d[\d,]{1,8})\s*(HRS?|KMS?)\b/);if(m)val=m[1].replace(/,/g,'');
  let d='';const dm=((text||'')+' '+(name||'')).match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
  if(dm){let day=dm[1],mo=dm[2],yr=dm[3];if(yr.length===2)yr='20'+yr;if(+mo>=1&&+mo<=12&&+day>=1&&+day<=31)d=yr+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0')}
  return {asset,type,val,d}
 }
-async function upPick(file){
- if(!file)return;
- if(file.size>4*1024*1024){alert('That file is larger than 4 MB. Please upload a smaller file, or a photo at a lower resolution.');return}
- S.upf={file,name:file.name,mime:file.type||'application/octet-stream',size:file.size,text:'',cls:{asset:'',type:'Document',val:'',d:''},reading:true};
- if(location.hash!=='#uploads')location.hash='uploads';else render(true);
- const text=await fileText(file);const cls=classify(file.name,text);
- if(S.upf&&S.upf.file===file){S.upf.text=text;S.upf.cls=cls;if(location.hash==='#uploads')render(true)}
+function upAdd(files){
+ if(!files||!files.length)return;
+ if(location.hash!=='#uploads')location.hash='uploads';
+ [...files].forEach(file=>{
+  if(file.size>4*1024*1024){alert('“'+file.name+'” is larger than 4 MB and was skipped. Upload a smaller file, or a lower-resolution photo.');return}
+  S.upq.push({id:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),file,name:file.name,mime:file.type||'application/octet-stream',size:file.size,status:'analysing',text:'',cls:{asset:'',type:'Document',val:'',d:''}});
+ });
+ render(true);
+ (async()=>{for(const item of S.upq){if(item.status!=='analysing')continue;const text=await fileText(item.file);item.text=text;item.cls=classify(item.name,text);if(item.status==='analysing')item.status='ready';if(location.hash==='#uploads')render(true)}})();
 }
-async function doUpload(f){
- const pdef=S.upf;if(!pdef)return;const msg=$('#upmsg');
- const a=$('#upa').value,type=$('#upt').value,d=$('#upd').value||TODAY,val=$('#upv').value.trim(),note=$('#upn').value.trim(),by=$('#upby').value.trim();
- if(!pass()){if(msg)msg.textContent='Enter the save passcode to file this document.';askPass();return}
- if(msg)msg.textContent='Uploading…';
+const uF=(id,sfx)=>document.getElementById(id+sfx);
+async function doUpload(itemId){
+ const item=S.upq.find(x=>x.id===itemId);if(!item||item.status==='saving')return;const msg=uF(item.id,'_msg');
+ const a=uF(item.id,'_a').value,type=uF(item.id,'_t').value,d=uF(item.id,'_d').value||TODAY,val=uF(item.id,'_v').value.trim(),note=uF(item.id,'_n').value.trim(),by=uF(item.id,'_by').value.trim();
+ if(!pass()){if(msg)msg.textContent='Enter the save passcode to file this.';askPass();return}
+ item.status='saving';if(msg)msg.textContent='Uploading…';
  try{
-  const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(pdef.file)});
-  const r=await fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({passcode:pass(),name:pdef.name,mime:pdef.mime,dataB64:b64})});
-  if(r.status===403){setPass('');if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
-  if(!r.ok)throw 0;const out=await r.json();const url=out.url;
-  const i=Date.now();if(by)L.by=by;
-  L.up.push({i,a,type,name:pdef.name,mime:pdef.mime,size:pdef.size,url,d,by,note,val:val||''});
+  const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(item.file)});
+  const r=await fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({passcode:pass(),name:item.name,mime:item.mime,dataB64:b64})});
+  if(r.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
+  if(!r.ok)throw 0;const out=await r.json();const url=out.url;const i=Date.now();if(by)L.by=by;
+  L.up.push({i,a,type,name:item.name,mime:item.mime,size:item.size,url,d,by,note,val:val||''});
   if(type==='Reading'&&val!==''&&a)L.rd.push({i:i+1,a,v:+val,d,by,src:'Upload'});
-  if(type==='Service record'&&a){L.done.push({i:i+2,a,d,r:val!==''?+val:null,n:'From upload: '+pdef.name+(note?' — '+note:''),by});if(val!=='')L.rd.push({i:i+3,a,v:+val,d,by,src:'Service record'})}
-  act('Document uploaded',type,(a?a+' · ':'')+pdef.name);
-  S.upf=null;save();build();render(true);
- }catch(e){if(msg)msg.textContent='Upload failed — please try again.'}
+  if(type==='Service record'&&a){L.done.push({i:i+2,a,d,r:val!==''?+val:null,n:'From upload: '+item.name+(note?' — '+note:''),by});if(val!=='')L.rd.push({i:i+3,a,v:+val,d,by,src:'Service record'})}
+  act('Document uploaded',type,(a?a+' · ':'')+item.name);
+  S.upq=S.upq.filter(x=>x.id!==item.id);save();build();render(true);
+ }catch(e){item.status='ready';if(msg)msg.textContent='Upload failed — try again.'}
 }
+async function doUploadAll(){for(const item of S.upq.slice()){if(item.status==='ready')await doUpload(item.id)}}
 function upSection(id){const u=L.up.filter(x=>x.a===id).sort((a,b)=>b.i-a.i);if(!u.length)return'';
  return '<h3>Uploaded documents</h3><div>'+u.map(x=>`<div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(x.type)}</b> · ${fmt(x.d)}${x.by?' · '+esc(x.by):''}<div>${esc(x.name)} <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(x.url)}" download="${esc(x.name)}">Download</a></div></div>`).join('')+'</div>';
 }
-function vUploads(){
- const up=L.up.slice().sort((a,b)=>b.i-a.i);
- const p=S.upf;
+function upItemCard(p){
  const assetOpts=sel=>A0.map(a=>`<option ${sel===a.id?'selected':''}>${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('');
- const form=p?`<div class="card" style="margin-bottom:16px"><h2>Route this document</h2><div class="pad">
-   <div class="mut" style="margin-bottom:10px">${esc(p.name)} · ${(p.size/1024).toFixed(0)} KB${p.text?' · text read for matching':(p.mime.indexOf('image')===0?' · image (set the details below)':'')}</div>
-   <form class="f" id="upf2">
-    <label>Asset<select id="upa"><option value="">— not linked to an asset —</option>${assetOpts(p.cls.asset)}</select></label>
-    <label>What is it<select id="upt">${['Document','Service record','Pre-start','Reading'].map(t=>`<option ${p.cls.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Date<input type="date" id="upd" value="${p.cls.d||TODAY}" max="${TODAY}"></label><label>Meter reading, if any<input id="upv" type="number" step="any" value="${esc(p.cls.val||'')}" placeholder="hours or km"></label></div>
-    <label>Notes<textarea id="upn" rows="2" placeholder="Anything worth noting"></textarea></label>
-    <label>Recorded by (optional)<input id="upby" value="${esc(L.by||'')}" placeholder="Your name"></label>
-    <div class="mut">A reading or service updates the asset. Every document is filed below and shown on the asset.</div>
-    <div class="mut" id="upmsg"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="upcancel">Cancel</button><button class="btn solid">Save and file</button></div>
-   </form></div></div>`:'';
- return `<div class="card" style="margin-bottom:16px"><h2>Upload a document</h2><div class="pad">
-   <p class="mut" style="margin-top:0">Drop in any document in any format — a service sheet, invoice, pre-start, an hours or odometer update, a photo. It is matched to an asset where it can, and filed. Readings and services update the asset; every file is kept here to view and download. Up to about 4 MB per file.</p>
-   <label class="btn solid" style="cursor:pointer;display:inline-block">Choose a file<input type="file" id="upf" style="display:none"></label>
+ if(p.status==='analysing')return `<div class="card" style="margin-bottom:12px"><div class="pad"><b>${esc(p.name)}</b> <span class="mut">${(p.size/1024).toFixed(0)} KB · analysing…</span></div></div>`;
+ return `<div class="card" style="margin-bottom:12px"><div class="pad">
+  <div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(p.name)}</b> · ${(p.size/1024).toFixed(0)} KB${p.text?' · document analysed':(p.mime.indexOf('image')===0?' · image':'')}</div>
+  <form class="f" id="${p.id}_f" data-up="${p.id}">
+   <label>Asset<select id="${p.id}_a"><option value="">— not linked to an asset —</option>${assetOpts(p.cls.asset)}</select></label>
+   <label>What is it<select id="${p.id}_t">${['Document','Service record','Pre-start','Reading'].map(t=>`<option ${p.cls.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Date<input type="date" id="${p.id}_d" value="${p.cls.d||TODAY}" max="${TODAY}"></label><label>Meter reading, if any<input id="${p.id}_v" type="number" step="any" value="${esc(p.cls.val||'')}" placeholder="hours or km"></label></div>
+   <label>Notes<textarea id="${p.id}_n" rows="2" placeholder="Anything worth noting"></textarea></label>
+   <label>Recorded by (optional)<input id="${p.id}_by" value="${esc(L.by||'')}" placeholder="Your name"></label>
+   <div class="mut" id="${p.id}_msg"></div>
+   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="updrop" data-id="${p.id}">Remove</button><button class="btn solid">Save and file</button></div>
+  </form></div></div>`;
+}
+function vUploads(){
+ const up=L.up.slice().sort((a,b)=>b.i-a.i);const q=S.upq;const nready=q.filter(x=>x.status==='ready').length;
+ return `<div class="card" style="margin-bottom:16px"><h2>Upload documents</h2><div class="pad">
+   <p class="mut" style="margin-top:0">Drag in one or more files of any kind — service sheets, invoices, pre-starts, hours or odometer updates, photos — or choose them. Each document is analysed, matched to an asset where it can be, and filed. Readings and services update the asset. Up to about 4 MB per file.</p>
+   <div id="updz" class="updz"><b>Drag files here</b><div class="mut">drop one or many, or</div><label class="btn solid" style="cursor:pointer;display:inline-block;margin-top:8px">Choose files<input type="file" id="upf" multiple style="display:none"></label></div>
   </div></div>
-  ${form}
+  ${q.length?`<div style="display:flex;justify-content:space-between;align-items:center;margin:0 2px 8px"><b>${q.length} to review</b>${nready>1?'<button class="btn solid sm" data-act="upall">Save all '+nready+'</button>':''}</div>`:''}
+  ${q.map(upItemCard).join('')}
   <div class="card"><h2>Filed documents <span class="mut">${up.length}</span></h2><div class="tw"><table><thead><tr><th>When</th><th>Asset</th><th>Type</th><th>Document</th><th>By</th><th></th></tr></thead><tbody>${up.map(u=>`<tr><td>${fmt(u.d)}</td><td class="id">${u.a?`<button class="btn sm" data-act="open" data-id="${esc(u.a)}">${esc(u.a)}</button>`:'<span class="mut">—</span>'}</td><td>${esc(u.type)}</td><td>${esc(u.name)}</td><td>${u.by?esc(u.by):'<span class="mut">—</span>'}</td><td style="white-space:nowrap"><a class="btn sm" href="${esc(u.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(u.url)}" download="${esc(u.name)}">Download</a></td></tr>`).join('')||'<tr><td colspan="6" class="mut">No documents uploaded yet.</td></tr>'}</tbody></table></div></div>`;
 }
+document.addEventListener('dragover',e=>{if(e.target.closest&&e.target.closest('#updz'))e.preventDefault()});
+document.addEventListener('dragenter',e=>{const d=e.target.closest&&e.target.closest('#updz');if(d)d.classList.add('over')});
+document.addEventListener('dragleave',e=>{const d=e.target.closest&&e.target.closest('#updz');if(d&&!d.contains(e.relatedTarget))d.classList.remove('over')});
+document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('#updz');if(d){e.preventDefault();d.classList.remove('over');upAdd(e.dataTransfer&&e.dataTransfer.files)}});
 const NAV=[['home','Home','<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>'],
 ['assets','Assets','<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>'],
 ['workorders','Work Orders','<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>'],
@@ -564,7 +576,7 @@ const view=()=>{const h=location.hash.slice(1);return NAV.some(n=>n[0]===h)?h:'h
 
 /* ---- views ---- */
 const dueCell=w=>w.due?fmt(w.due)+(w.type==='Service'&&w.over?'':''):'<span class="mut">Not dated</span>';
-function woRow(w){return `<tr tabindex="0" data-act="open" data-id="${esc(w.a)}" class="${S.sel===w.a?'hl':''}"><td class="id">${esc(w.no)}</td><td>${esc(w.desc)}${dlPill(w)}</td><td>${orgCell(w)}</td><td>${dueCell(w)}</td><td class="id">${esc(w.a)}</td><td>${coBtn(w)}</td></tr>`}
+function woRow(w){return `<tr tabindex="0" data-act="open" data-id="${esc(w.a)}" class="${S.sel===w.a?'rowsel':''}"><td class="id">${esc(w.no)}</td><td>${esc(w.desc)}${dlPill(w)}</td><td>${orgCell(w)}</td><td>${dueCell(w)}</td><td class="id">${esc(w.a)}</td><td>${coBtn(w)}</td></tr>`}
 function vHome(list){
  const w=workOrders(list),od=w.filter(x=>x.due&&x.due<TODAY),hi=w.filter(x=>x.high),wk=w.filter(x=>x.due&&x.due>=TODAY&&x.due<=addD(TODAY,7));
  const tile=(c,n,l,f)=>`<button class="tile ${c}" data-act="wf" data-f="${f}"><div class="n">${n}</div><div class="l">${l}</div></button>`;
@@ -613,7 +625,7 @@ function vWO(list){
  ${cl.map(w=>{const c=w.cl;return `<tr><td class="id">${esc(w.no)}</td><td>${esc(w.desc)}</td><td>${orgCell(w)}</td><td><span class="pill p-grey">${esc(c.s)}</span></td><td>${esc(c.n)}</td><td>${esc(c.by)}</td><td class="mut">${esc(w.site)}</td><td>${fmt(c.d)}</td><td><button class="btn sm" data-act="woreopen" data-k="${esc(w.k)}">Reopen</button></td></tr>`}).join('')||'<tr><td colspan="9" class="mut">Nothing closed out yet.</td></tr>'}</tbody></table></div></div>`;
  return `<div class="card"><h2>Work Orders <span class="mut">${l.length} of ${all.length}</span></h2>${chipH}
  <div class="tw"><table><thead>${head('wo',[['no','Number'],['desc','Description'],['o','Origin'],['type','Type'],['pr','Priority'],['due','Due Start Date'],['a','Asset Number'],['site','Site'],['','']],get)}</thead><tbody>
- ${l.map(w=>`<tr tabindex="0" data-act="open" data-id="${esc(w.a)}" class="${S.sel===w.a?'hl':''}"><td class="id">${esc(w.no)}</td><td>${esc(w.desc)}${dlPill(w)}</td><td>${orgCell(w)}</td><td>${w.type}</td><td>${w.high?'<span class="pill p-bad">High</span>':'<span class="pill p-grey">Normal</span>'}</td>
+ ${l.map(w=>`<tr tabindex="0" data-act="open" data-id="${esc(w.a)}" class="${S.sel===w.a?'rowsel':''}"><td class="id">${esc(w.no)}</td><td>${esc(w.desc)}${dlPill(w)}</td><td>${orgCell(w)}</td><td>${w.type}</td><td>${w.high?'<span class="pill p-bad">High</span>':'<span class="pill p-grey">Normal</span>'}</td>
  <td>${w.due?fmt(w.due)+(w.over?' <span class="pill p-bad">Overdue</span>':''):'<span class="mut">Not dated</span>'}</td><td class="id">${esc(w.a)}</td><td class="mut">${esc(w.site)}</td>
  <td style="white-space:nowrap">${w.type==='Service'?`<button class="btn sm" data-act="open" data-id="${esc(w.a)}">Record</button> `:''}${coBtn(w)}</td></tr>`).join('')||'<tr><td colspan="9" class="mut">No work orders match.</td></tr>'}</tbody></table></div></div>`;
 }
@@ -626,7 +638,7 @@ function vAssets(list){
  return `<div class="card"><h2>Assets <span class="mut">${l.length} of ${rows.length}</span><span class="sp"><select id="fcat" aria-label="Category"><option value="">All categories</option>${cats.map(c=>`<option ${S.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></span></h2>
  <div class="chips">${chips.map(c=>`<button class="chip ${S.af===c[0]?'on':''}" data-act="af" data-f="${c[0]}">${c[1]}</button>`).join('')}</div>
  <div class="tw"><table><thead>${head('as',[['id','Asset'],['site','Site'],['cat','Category'],['cur','Reading'],['st','Service'],['open','Faults'],['pre','Last prestart'],['','']],get)}</thead><tbody>
- ${l.map(r=>`<tr tabindex="0" data-act="open" data-id="${esc(r.id)}" class="${S.sel===r.id?'hl':''}"><td><div class="id">${esc(r.id)}</div><div class="mut">${esc(r.type)} · ${esc(r.make)}${r.rego?' · '+esc(r.rego):''}</div></td><td>${esc(r.site)}${r.trs.length?`<div class="mut">Transferred ${fmt(r.trs[r.trs.length-1].d)}</div>`:''}</td><td class="mut">${esc(r.cat)}</td>
+ ${l.map(r=>`<tr tabindex="0" data-act="open" data-id="${esc(r.id)}" class="${S.sel===r.id?'rowsel':''}"><td><div class="id">${esc(r.id)}</div><div class="mut">${esc(r.type)} · ${esc(r.make)}${r.rego?' · '+esc(r.rego):''}</div></td><td>${esc(r.site)}${r.trs.length?`<div class="mut">Transferred ${fmt(r.trs[r.trs.length-1].d)}</div>`:''}</td><td class="mut">${esc(r.cat)}</td>
  <td class="mono">${r.cur!=null?fmtN(r.cur)+' '+r.u:'—'}</td><td>${stPill(r)}</td><td>${r.open?`<span class="pill p-bad">${r.open} open</span>`:'<span class="mut">None</span>'}</td>
  <td>${r.pre?fmt(r.pre.d)+(r.pre.fault?' <span class="pill p-bad">fault</span>':''):'<span class="mut">—</span>'}</td><td><button class="btn sm" data-act="tr" data-id="${esc(r.id)}">Transfer</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">No assets match.</td></tr>'}</tbody></table></div></div>`;
 }
@@ -641,7 +653,7 @@ function vMaint(list){
  <div class="card"><h2>Service schedule by kilometres and engine hours <span class="mut">${l.length}</span></h2>
  <div class="chips">${chips.map(c=>`<button class="chip ${S.mf===c[0]?'on':''}" data-act="mf" data-f="${c[0]}">${c[1]}${c[0]?' '+cnt(c[0]):''}</button>`).join('')}</div>
  <div class="tw"><table style="min-width:1000px"><thead>${head('mt',[['id','Asset'],['site','Site'],['','Current'],['','Last service at'],['','Interval'],['','Next due at'],['rem','Remaining'],['left','Forecast date'],['pct','Progress']],get)}</thead><tbody>
- ${l.map(r=>{const m=r.basis==='meter';return `<tr tabindex="0" data-act="open" data-id="${esc(r.id)}" class="${S.sel===r.id?'hl':''}"><td><div class="id">${esc(r.id)}</div><div class="mut">${esc(r.type)}</div></td><td class="mut">${esc(r.site)}</td>
+ ${l.map(r=>{const m=r.basis==='meter';return `<tr tabindex="0" data-act="open" data-id="${esc(r.id)}" class="${S.sel===r.id?'rowsel':''}"><td><div class="id">${esc(r.id)}</div><div class="mut">${esc(r.type)}</div></td><td class="mut">${esc(r.site)}</td>
  <td class="mono">${r.cur!=null?fmtN(r.cur)+' '+r.u:'—'}</td>
  <td class="mono">${m?fmtN(r.lastR)+' '+r.u:r.ls?fmt(r.ls.d):'—'}</td><td class="mono">${r.u==='date'?r.req.m+' months':fmtN(r.iv)+' '+r.u}</td>
  <td class="mono">${m?fmtN(r.due)+' '+r.u:r.dueDate?fmt(r.dueDate):'—'}</td>
@@ -1038,8 +1050,8 @@ function projOpen(){
   <label>Job number<input id="pjn" required placeholder="e.g. K2026-045" maxlength="20"></label>
   <label>Project name<input id="pjm" required placeholder="e.g. Mt Marion Flotation &amp; General" maxlength="80"></label>
   <label>Nearest town (sets the map position)<select id="pjt"><option value="">Enter latitude and longitude below</option>${Object.keys(TOWNS).map(t=>`<option>${esc(t)}</option>`).join('')}</select></label>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Latitude<input id="pja" type="number" step="0.0001" min="-45" max="-9" placeholder="-30.7500" required></label><label>Longitude<input id="pjo" type="number" step="0.0001" min="112" max="155" placeholder="121.4700" required></label></div>
-  <label>Recorded by<input id="pjb" required value="${esc(L.by||'')}" placeholder="Your name"></label>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Latitude<input id="pja" type="number" step="0.0001" min="-45" max="-9" placeholder="-30.7500"></label><label>Longitude<input id="pjo" type="number" step="0.0001" min="112" max="155" placeholder="121.4700"></label></div>
+  <label>Recorded by (optional)<input id="pjb" value="${esc(L.by||'')}" placeholder="Your name"></label>
   <div class="mut" id="pjmsg"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Add project</button></div>
  </form>`;
@@ -1165,7 +1177,8 @@ document.addEventListener('click',e=>{
  else if(a==='co')coOpen(t.dataset.k)
  else if(a==='tr')trOpen(id)
  else if(a==='projnew')projOpen()
- else if(a==='upcancel'){S.upf=null;render(true)}
+ else if(a==='upall')doUploadAll()
+ else if(a==='updrop'){S.upq=S.upq.filter(x=>x.id!==id);render(true)}
  else if(a==='trundo'){const q=L.tr.find(x=>x.i==t.dataset.i);if(q)act('Transfer removed',q.a,(q.from||'')+' to '+(q.to||''));L.tr=L.tr.filter(x=>x.i!=t.dataset.i);save();refresh()}
  else if(a==='rpcopy'){const q=S._rp;if(q){const txt=[['Period '+q.period]].concat([q.head],q.rows).map(r=>r.join('\t')).join('\n');const m=$('#rpm');const ok=()=>{if(m)m.textContent='Copied'};const bad=()=>{if(m)m.textContent='Copy not available here'};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(e){bad()}}}
  else if(a==='mclose')mClose()
@@ -1188,7 +1201,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset&&t.dataset.iv){const v=+t.value;if(v>0)L.iv[t.dataset.iv]=v;else delete L.iv[t.dataset.iv];act(v>0?'Service interval set':'Service interval cleared','',t.dataset.iv+(v>0?': '+v:''));save();refresh()}
- else if(t.id==='upf'){upPick(t.files&&t.files[0])}
+ else if(t.id==='upf'){upAdd(t.files)}
  else if(t.id==='fcat'){S.cat=t.value;render(true)}
  else if(t.id==='cos'){$('#cond').hidden=t.value!=='Delayed'}
  else if(t.id==='pjt'){const c=TOWNS[t.value];if(c){$('#pja').value=c[0];$('#pjo').value=c[1]}}
@@ -1205,17 +1218,19 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{
  const f=e.target;e.preventDefault();
- if(f.id==='upf2'){doUpload(f);return}
+ if(f.dataset&&f.dataset.up){doUpload(f.dataset.up);return}
  if(f.id==='trf'){const id=f.dataset.id,r=rows.find(x=>x.id===id),to=$('#trto').value,d=$('#trd').value,by=$('#trb').value.trim();if(!r||!to||!d)return;
   L.tr.push({i:Date.now(),a:id,from:siteAt(r,d),to,d,by,n:$('#trn').value.trim()});L.by=by;save();mClose();refresh(id)}
  else if(f.id==='cof'){const k=f.dataset.k,w=woAll(rows).find(x=>x.k===k);if(!w)return;const o=$('#cos').value,by=$('#cob').value.trim();
   L.wo[k]={s:o,n:$('#con').value.trim(),nd:o==='Delayed'?$('#cond2').value:'',by,d:TODAY,fid:w.fid||null};L.by=by;act('Work order closed out',w.a||'',o+(L.wo[k].n?': '+L.wo[k].n:''),k);
   if(w.fid&&o!=='Delayed'){const ft=L.faults.find(x=>x.i==w.fid);if(ft)ft.closed=TODAY}
   save();mClose();refresh()}
- else if(f.id==='pjf'){const no=$('#pjn').value.trim(),nm=$('#pjm').value.trim(),la=+$('#pja').value,lo=+$('#pjo').value,by=$('#pjb').value.trim(),m=$('#pjmsg');
-  if(!no||!nm||!by)return;if(!(la<=-9&&la>=-45&&lo>=112&&lo<=155)){m.textContent='Position must be in Australia (latitude -45 to -9, longitude 112 to 155)';return}
+ else if(f.id==='pjf'){const no=$('#pjn').value.trim(),nm=$('#pjm').value.trim(),av=$('#pja').value.trim(),ov=$('#pjo').value.trim(),by=$('#pjb').value.trim(),m=$('#pjmsg');
+  if(!no||!nm){m.textContent='Enter a job number and a project name';return}
+  let la=null,lo=null;
+  if(av!==''||ov!==''){la=+av;lo=+ov;if(!(la<=-9&&la>=-45&&lo>=112&&lo<=155)){m.textContent='If you enter coordinates they must be in Australia (lat -45 to -9, long 112 to 155) — or leave both blank';return}}
   const lab=(no+' '+nm).trim();if(allSites().some(x=>x.toLowerCase()===lab.toLowerCase())){m.textContent='That project is already on the board';return}
-  L.proj.push({i:Date.now(),no,name:nm,lat:la,lng:lo,by,t:Date.now()});L.by=by;act('Project added','',lab);save();build();mClose();render(true)}
+  L.proj.push({i:Date.now(),no,name:nm,lat:la,lng:lo,by,t:Date.now()});if(by)L.by=by;act('Project added','',lab);save();build();mClose();render(true)}
  else if(f.id==='ff'){const id=f.dataset.id;L.faults.push({i:Date.now(),by:L.by||'',a:id,t:$('#ft').value.trim(),src:$('#fsrc').value,sev:$('#fsev').value,d:TODAY,closed:null});save();refresh(id)}
  else if(f.id==='rf'){const id=f.dataset.id;L.rd.push({i:Date.now(),by:L.by||'',a:id,v:+$('#rv').value,d:parseD($('#rd').value)||TODAY,src:'Entered in board'});save();refresh(id)}
  else if(f.id==='sf'){const id=f.dataset.id,rv=$('#sr').value;L.done.push({i:Date.now(),by:L.by||'',a:id,d:$('#sd').value,r:rv===''?null:+rv,n:$('#sn').value.trim()});

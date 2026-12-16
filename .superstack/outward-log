@@ -1,2 +1,3 @@
 2026-12-15T11:27:38 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=git add -A && git commit -q --amend --no-edit && git -c push.negotiate=true push
 2026-12-15T11:45:50 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=git add -A && git commit -q -m "Add Uploads page: drop any document, route to as
+2026-12-16T11:04:21 gate=outward BOUNCE verb=git -c push.negotiate=true push cmd=cat >> .superstack/outward-pass <<'E'2026-12-16 11:02 swept: index.html delta (p
