@@ -1233,71 +1233,97 @@ const mClose=()=>$('#md').classList.remove('on');
 
 /* ---- render ---- */
 /* ---- Equipment Roster: day-by-day allocation, derived live from assets + board transfers (single source of truth) ---- */
-const rsHue=s=>{let h=5381;for(const c of String(s||''))h=((h*33)^c.charCodeAt(0))>>>0;return h%360};
+const RS_SHORT={"2024-043 Hope Downs 2":"Hope Downs 2","2026-020 Sorby Hills Process Plant":"Sorby Hills","2026-059 Ballarat Acid Area":"Ballarat","K2026-098 Lake Johnston Gold Processing":"Lake Johnston","K2026-045 Mt Marion Flotation & General":"Mt Marion","K2025-098 Gruyere Misc Works":"Gruyere","K2026-071 Tropicana Fines Plant":"Tropicana","K2026-128 Murrin Murrin Operations":"Murrin Murrin","K2026-171 Agnew Underground Pad":"Agnew","Bayswater Office":"Bayswater yard","Kalgoorlie Office":"Kalgoorlie yard"};
+const RS_HUE={"2024-043 Hope Downs 2":335,"2026-020 Sorby Hills Process Plant":38,"2026-059 Ballarat Acid Area":275,"K2026-098 Lake Johnston Gold Processing":215,"K2026-045 Mt Marion Flotation & General":172,"K2025-098 Gruyere Misc Works":142,"K2026-071 Tropicana Fines Plant":96,"K2026-128 Murrin Murrin Operations":12,"K2026-171 Agnew Underground Pad":58};
+const RS_YARDS=["Bayswater Office","Kalgoorlie Office"];
+const RS_CATORD=["Heavy Vehicles","Light Vehicles","Stationary Equipment","Welder","Classified Equipment"];
+const rsYard=s=>RS_YARDS.includes(s);
+const rsShort=s=>RS_SHORT[s]||String(s||'').replace(/^K?\d{4}-\d{3}\s+/,'')||'—';
+const rsHue=s=>{if(RS_HUE[s]!=null)return RS_HUE[s];let h=0;for(const c of String(s||''))h=(h*31+c.charCodeAt(0))%360;return h};
+const rsCatN=c=>c==='Classifed Equipment'?'Classified Equipment':c;
+const rsTrs=id=>L.tr.filter(x=>x.a===id).sort((x,y)=>x.d.localeCompare(y.d)||x.i-y.i);
+function rsSiteOn(a,trs,d){let s=a.site;for(const t of trs){if(t.d>d)break;s=t.to}return s}
+function rsBaseKind(a){
+ if(a.step==='Decommissioned'||a.status==='Decommissioned')return'disposal';
+ if(a.status==='Under Repair'||a.status==='Unserviceable'||L.faults.some(f=>f.a===a.id&&!f.closed&&f.sev==='Do not operate'))return'repair';
+ if(a.step==='Draft')return'new';
+ return'ok';
+}
+function rsStateAt(a,trs,base,d){
+ const s=rsSiteOn(a,trs,d),moved=trs.some(t=>t.d===d);
+ if(base!=='ok')return{cls:base,site:s,moved};
+ return{cls:rsYard(s)?'idle':'onsite',site:s,moved};
+}
 function vRoster(){
- const N=42,start=addD(TODAY,-28+(S.rsk||0)*7);
+ const N=42,start=addD(TODAY,-14+(S.rsk||0)*7);
  const days=[];for(let i=0;i<N;i++)days.push(addD(start,i));
  const dow=d=>new Date(U(d)).getUTCDay();
- let list=base();
- if(S.rsf)list=list.filter(r=>days.some(d=>siteAt(r,d)===S.rsf));
- // group
- const groups={};list.forEach(r=>{const g=S.rsg==='cat'?(r.cat||'Other'):'All equipment';(groups[g]=groups[g]||[]).push(r)});
- const gnames=Object.keys(groups).sort();
- const sitesShown=new Set();list.forEach(r=>days.forEach(d=>{const s=siteAt(r,d);if(s)sitesShown.add(s)}));
- let moved=0;list.forEach(r=>{if(r.trs.some(t=>t.d>=start&&t.d<=days[N-1]))moved++});
- // header day cells
+ let list=A0.map(a=>({a,trs:rsTrs(a.id),base:rsBaseKind(a)}));
+ if(S.rsf)list=list.filter(o=>o.a.site===S.rsf||days.some(d=>rsSiteOn(o.a,o.trs,d)===S.rsf));
+ const groups={};list.forEach(o=>{const g=S.rsg==='flat'?'All equipment':rsCatN(o.a.cat||'Other');(groups[g]=groups[g]||[]).push(o)});
+ const gnames=Object.keys(groups).sort((x,y)=>{const ix=RS_CATORD.indexOf(x),iy=RS_CATORD.indexOf(y);return(ix<0?99:ix)-(iy<0?99:iy)||x.localeCompare(y)});
+ const sitesShown=new Set();list.forEach(o=>days.forEach(d=>{const st=rsStateAt(o.a,o.trs,o.base,d);if(st.cls==='onsite')sitesShown.add(st.site)}));
  const hd=days.map(d=>{const dd=new Date(U(d)),day=dd.getUTCDate(),we=dow(d)===0||dow(d)===6,td=d===TODAY,fm=day===1||d===start;
-  return `<div class="rs-d${we?' we':''}${td?' td':''}" title="${fmt(d)}">${fm?`<span class="rs-mo">${dd.toLocaleDateString('en-AU',{month:'short',timeZone:'UTC'})}</span>`:''}<b>${day}</b></div>`}).join('');
- // rows
- const rowHtml=r=>{
-  const loc=days.map(d=>siteAt(r,d)||'');
-  const segs=[];let i=0;while(i<N){const s=loc[i];let j=i+1;while(j<N&&loc[j]===s)j++;segs.push({s,a:i,len:j-i});i=j}
-  const track=segs.map(sg=>{
-   const col=`grid-column:${sg.a+1}/span ${sg.len}`;
-   if(!sg.s)return `<div class="rs-seg rs-idle" style="${col}" title="Idle / no site">—</div>`;
-   const h=rsHue(sg.s),mv=sg.a>0;
-   return `<div class="rs-seg${mv?' rs-mv':''}" style="${col};--h:${h}" title="${esc(sg.s)} · from ${fmt(days[sg.a])}"><span>${esc(siteName(sg.s))}</span></div>`}).join('');
-  const due=r.st==='over'?'<span class="rs-flag bad" title="Service overdue">●</span>':r.st==='soon'?'<span class="rs-flag warn" title="Service due soon">●</span>':'';
-  const fault=r.open?`<span class="rs-flag bad" title="${r.open} open fault(s)">▲</span>`:'';
-  return `<div class="rs-row"><div class="rs-lc">
-    <button class="rs-id link" data-act="open" data-id="${esc(r.id)}">${esc(r.id)}</button>${due}${fault}
-    <span class="rs-tp">${esc(r.type||r.cat||'')}</span>
-    <button class="rs-tr" data-act="tr" data-id="${esc(r.id)}" title="Record a transfer for ${esc(r.id)}">⇄</button>
-   </div><div class="rs-track" style="--n:${N}">${track}</div></div>`};
- const body=gnames.map(g=>`<div class="rs-grp"><div class="rs-lc rs-gl">${esc(g)} <span class="mut">${groups[g].length}</span></div><div class="rs-track" style="--n:${N}"></div></div>`+
-   groups[g].slice().sort((a,b)=>a.id.localeCompare(b.id)).map(rowHtml).join('')).join('');
- const leg=[...sitesShown].sort().slice(0,12).map(s=>`<span class="rs-lg" style="--h:${rsHue(s)}"><i></i>${esc(siteName(s))}</span>`).join('');
- const siteOpts=['<option value="">All sites</option>'].concat([...sitesShown].sort().map(s=>`<option ${S.rsf===s?'selected':''} value="${esc(s)}">${esc(siteName(s))}</option>`)).join('');
+   return `<div class="rs-d${we?' we':''}${td?' td':''}" title="${fmt(d)}">${fm?`<span class="rs-mo">${dd.toLocaleDateString('en-AU',{month:'short',timeZone:'UTC'})}</span>`:''}<b>${day}</b></div>`}).join('');
+ const cellFor=st=>{
+   if(st.cls==='idle')return `<div class="rs-c rs-idle${st.moved?' rs-mv':''}" title="Idle · ${esc(st.site)}">${esc(rsShort(st.site))}</div>`;
+   if(st.cls==='repair')return `<div class="rs-c rs-repair" title="In repair">Repair</div>`;
+   if(st.cls==='new')return `<div class="rs-c rs-newc" title="New / awaiting allocation">New</div>`;
+   if(st.cls==='disposal')return `<div class="rs-c rs-disp" title="Disposal / decommissioned">${esc(rsShort(st.site))}</div>`;
+   return `<div class="rs-c rs-on${st.moved?' rs-mv':''}" style="--h:${rsHue(st.site)}" title="${esc(st.site)}${st.moved?' · moved here':''}">${esc(rsShort(st.site))}</div>`;
+ };
+ const summary=items=>{const c={onsite:0,idle:0,repair:0,new:0,disposal:0};items.forEach(o=>c[rsStateAt(o.a,o.trs,o.base,TODAY).cls]++);
+   const p=[];if(c.onsite)p.push(c.onsite+' on site');if(c.idle)p.push(c.idle+' idle');if(c.repair)p.push(c.repair+' in repair');if(c.new)p.push(c.new+' new');if(c.disposal)p.push(c.disposal+' disposal');
+   return p.join(' · ')||'—'};
+ const rowHtml=o=>{const a=o.a;
+   const cells=days.map(d=>cellFor(rsStateAt(a,o.trs,o.base,d))).join('');
+   return `<div class="rs-row"><div class="rs-lc">`+
+     `<div class="rs-cc rs-idc"><button class="rs-id" data-act="open" data-id="${esc(a.id)}">${esc(a.id)}</button></div>`+
+     `<div class="rs-cc rs-typc">${esc(a.type||'')}</div>`+
+     `<div class="rs-cc rs-makc"><span>${esc(a.make||'')}</span><button class="rs-tr" data-act="tr" data-id="${esc(a.id)}" title="Record a transfer for ${esc(a.id)}">⇄</button></div>`+
+     `</div><div class="rs-track" style="--n:${N}">${cells}</div></div>`};
+ const body=gnames.map(g=>{const items=groups[g].slice().sort((x,y)=>x.a.id.localeCompare(y.a.id));
+   return `<div class="rs-grp"><div class="rs-lc rs-gl">${esc(g)} <span class="rs-gc">${items.length}</span></div><div class="rs-track rs-gsum" style="--n:${N}">Today: ${summary(items)}</div></div>`+items.map(rowHtml).join('')}).join('');
+ const leg=[['on','On site (colour = site)'],['idle','Idle / at yard'],['repair','In repair'],['newc','New / awaiting'],['disp','Disposal']].map(([c,l])=>`<span class="rs-lg"><i class="rs-sw rs-${c}"></i>${l}</span>`).join('');
+ const siteOpts=['<option value="">All sites</option>'].concat([...sitesShown].sort().map(s=>`<option ${S.rsf===s?'selected':''} value="${esc(s)}">${esc(rsShort(s))}</option>`)).join('');
  return `<style>
   .rs-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-  .rs-wrap{background:var(--card,#fff);border:1px solid var(--line,#e4e7ec);border-radius:10px;overflow:auto;max-height:calc(100vh - 220px)}
-  .rs-g{min-width:max-content;--rsdw:36px;--rslc:220px}
-  .rs-row,.rs-grp{display:flex;align-items:stretch;border-bottom:1px solid var(--line,#eceef1);height:40px}
-  .rs-grp{height:30px;background:var(--grey-soft,#f3f4f6);position:sticky;top:52px;z-index:3}
-  .rs-hd{position:sticky;top:0;z-index:5;background:var(--card,#fff);height:52px;border-bottom:1px solid var(--line-strong,#d0d5dd)}
-  .rs-lc{position:sticky;left:0;z-index:2;flex:none;width:var(--rslc);display:flex;align-items:center;gap:6px;padding:0 10px;background:inherit;border-right:1px solid var(--line-strong,#d0d5dd);background:var(--card,#fff)}
-  .rs-grp .rs-lc{background:var(--grey-soft,#f3f4f6)}
+  .rs-wrap{background:var(--card,#fff);border:1px solid var(--line,#e4e7ec);border-radius:10px;overflow:auto;max-height:calc(100vh - 215px)}
+  .rs-g{min-width:max-content;--rsdw:40px;--rsa:70px;--rst:150px;--rsm:118px}
+  .rs-row,.rs-grp{display:flex;align-items:stretch;border-bottom:1px solid var(--line,#eceef1);height:38px}
+  .rs-grp{height:30px;background:var(--grey-soft,#eef0f3);position:sticky;top:50px;z-index:4;border-bottom:1px solid var(--line-strong,#d0d5dd)}
+  .rs-hd{position:sticky;top:0;z-index:6;background:var(--card,#fff);height:50px;border-bottom:1px solid var(--line-strong,#d0d5dd)}
+  .rs-lc{position:sticky;left:0;z-index:3;flex:none;display:flex;background:var(--card,#fff);border-right:1px solid var(--line-strong,#d0d5dd)}
+  .rs-grp .rs-lc,.rs-hd .rs-lc{background:inherit}
+  .rs-grp .rs-lc{background:var(--grey-soft,#eef0f3);width:calc(var(--rsa) + var(--rst) + var(--rsm));align-items:center;padding:0 10px}
+  .rs-cc{display:flex;align-items:center;padding:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid var(--line,#eceef1)}
+  .rs-idc{width:var(--rsa)}.rs-typc{width:var(--rst);color:var(--fg,#1a1d24)}.rs-makc{width:var(--rsm);color:var(--mut,#667085);gap:4px;justify-content:space-between}
+  .rs-makc span{overflow:hidden;text-overflow:ellipsis}
+  .rs-hd .rs-cc{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut,#667085);font-weight:600}
   .rs-gl{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .rs-gc{color:var(--mut,#667085);font-weight:500}
+  .rs-gsum{display:flex;align-items:center;padding:0 10px;font-size:12px;color:var(--mut,#667085);font-weight:500;white-space:nowrap}
   .rs-id{font-family:ui-monospace,Menlo,monospace;font-weight:600;font-size:13px;background:none;border:0;padding:0;cursor:pointer;color:var(--ink,#1a1d24)}
   .rs-id:hover{text-decoration:underline;color:var(--bad,#c3161c)}
-  .rs-tp{color:var(--mut,#667085);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-  .rs-tr{margin-left:auto;background:none;border:1px solid var(--line-strong,#d0d5dd);border-radius:6px;cursor:pointer;font-size:13px;line-height:1;padding:3px 6px;color:var(--mut,#667085)}
+  .rs-tr{background:none;border:1px solid var(--line-strong,#d0d5dd);border-radius:5px;cursor:pointer;font-size:12px;line-height:1;padding:2px 5px;color:var(--mut,#667085);flex:none}
   .rs-tr:hover{color:var(--bad,#c3161c);border-color:var(--bad,#c3161c)}
-  .rs-flag{font-size:10px;line-height:1}.rs-flag.bad{color:var(--bad,#c3161c)}.rs-flag.warn{color:var(--warn,#b45309)}
   .rs-hd .rs-days,.rs-track{display:grid;grid-template-columns:repeat(var(--n),var(--rsdw));flex:none;align-items:stretch}
-  .rs-hd .rs-days{grid-template-columns:repeat(${N},var(--rsdw))}
-  .rs-d{display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--line,#eceef1);font-size:11px;color:var(--mut,#667085)}
-  .rs-d b{font-size:13px;color:var(--ink,#1a1d24);font-weight:600}
+  .rs-d{display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--line,#eceef1);font-size:11px;color:var(--mut,#667085);line-height:1.15}
+  .rs-d b{font-size:13px;color:var(--ink,#1a1d24);font-weight:600;font-variant-numeric:tabular-nums}
   .rs-d.we{background:var(--grey-soft,#f6f7f9)}.rs-d.td{background:#fff6d6}
-  .rs-mo{font-size:9px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:var(--bad,#c3161c)}
-  .rs-seg{height:100%;display:flex;align-items:center;justify-content:center;padding:0 5px;font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap;box-shadow:inset -1px 0 0 var(--card,#fff);
-    background:hsl(var(--h) 72% 88%);color:hsl(var(--h) 55% 28%)}
-  .rs-seg>span{overflow:hidden;text-overflow:ellipsis}
-  .rs-seg.rs-mv{box-shadow:inset 3px 0 0 hsl(var(--h) 55% 40%),inset -1px 0 0 var(--card,#fff)}
-  .rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 6px,#e8eaed 6px 12px);color:#9aa1ad;font-weight:400}
-  .rs-leg{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 0}
-  .rs-lg{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut,#667085)}
-  .rs-lg i{width:12px;height:12px;border-radius:3px;background:hsl(var(--h) 72% 85%);border:1px solid hsl(var(--h) 55% 60%)}
+  .rs-mo{font-size:9px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:var(--bad,#c3161c)}
+  .rs-c{display:flex;align-items:center;justify-content:center;border-right:1px solid var(--surface,#fff);font-size:11px;font-weight:600;overflow:hidden;white-space:nowrap;padding:0 3px}
+  .rs-on{background:hsl(var(--h) 72% 88%);color:hsl(var(--h) 55% 28%)}
+  .rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 6px,#e8eaed 6px 12px);color:#8a909c;font-weight:500}
+  .rs-repair{background:repeating-linear-gradient(135deg,#e5e7eb 0 6px,#d5d8de 6px 12px);color:#6b7280;font-weight:600}
+  .rs-newc{background:#dbeafe;color:#1e40af;font-weight:600}
+  .rs-disp{background:#e5e7eb;color:#6b7280;text-decoration:line-through}
+  .rs-mv{box-shadow:inset 3px 0 0 var(--ink,#1a1d24)}
+  .rs-leg{display:flex;gap:8px 14px;flex-wrap:wrap;margin:10px 0 0;color:var(--mut,#667085);font-size:12px}
+  .rs-lg{display:inline-flex;align-items:center;gap:6px}
+  .rs-sw{width:13px;height:13px;border-radius:3px;display:inline-block}
+  .rs-sw.rs-on{background:hsl(215 72% 85%)}.rs-sw.rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 3px,#e8eaed 3px 6px);border:1px solid #d0d5dd}
+  .rs-sw.rs-repair{background:repeating-linear-gradient(135deg,#e5e7eb 0 3px,#d5d8de 3px 6px)}.rs-sw.rs-newc{background:#dbeafe}.rs-sw.rs-disp{background:#e5e7eb}
  </style>
  <div class="card"><h2>Equipment Roster <span class="mut">who's where, day by day — built live from allocations and board transfers</span></h2>
   <div class="pad">
@@ -1305,14 +1331,14 @@ function vRoster(){
     <div class="range"><button class="btn sm" data-act="rsk" data-d="-1">‹ Earlier</button><button class="btn sm" data-act="rsk" data-d="0">Today</button><button class="btn sm" data-act="rsk" data-d="1">Later ›</button></div>
     <label class="mut">Site <select id="rsf">${siteOpts}</select></label>
     <label class="mut">Group <select id="rsg"><option value="cat" ${S.rsg==='cat'?'selected':''}>By category</option><option value="flat" ${S.rsg==='flat'?'selected':''}>All together</option></select></label>
-    <span class="mut">${days[0]===start?fmt(start):''} – ${fmt(days[N-1])} · ${list.length} assets · ${moved} moved in view</span>
+    <span class="mut">${fmt(start)} – ${fmt(days[N-1])} · ${list.length} assets</span>
    </div>
    <div class="rs-wrap"><div class="rs-g">
-    <div class="rs-row rs-hd"><div class="rs-lc">Asset</div><div class="rs-days">${hd}</div></div>
-    ${body||'<div class="rs-row"><div class="rs-lc">No assets</div><div class="rs-track" style="--n:'+N+'"></div></div>'}
+    <div class="rs-row rs-hd"><div class="rs-lc"><div class="rs-cc rs-idc">Asset</div><div class="rs-cc rs-typc">Type</div><div class="rs-cc rs-makc">Make</div></div><div class="rs-days">${hd}</div></div>
+    ${body||'<div class="rs-row"><div class="rs-lc"><div class="rs-cc rs-idc">No assets</div></div><div class="rs-track" style="--n:'+N+'"></div></div>'}
    </div></div>
    <div class="rs-leg">${leg}</div>
-   <p class="mut" style="margin:10px 0 0">Enter a transfer once (here with ⇄, or on an asset) and it updates the board, Plant Utilisation and this roster together — no double entry.</p>
+   <p class="mut" style="margin:10px 0 0">Enter a transfer once (with ⇄, or on an asset) and it updates the board, Plant Utilisation and this roster together — no double entry.</p>
   </div></div>`;
 }
 function render(keep){
