@@ -282,12 +282,12 @@ const fmt=s=>s?new Date(U(s)).toLocaleDateString('en-AU',{day:'2-digit',month:'s
 const fmtN=n=>n==null?'—':Math.round(n).toLocaleString('en-AU');
 const parseD=s=>{s=String(s||'').trim();if(/^\d{4}-\d\d-\d\d$/.test(s))return s;const m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(s);return m?m[3]+'-'+p2(m[2])+'-'+p2(m[1]):null};
 const KEY='flanco-maint-v2';
-let L={faults:[],pre:{},rd:[],done:[],iv:{},clr:{},wo:{},by:'',tr:[],log:[],proj:[],up:[]};
+let L={faults:[],pre:{},rd:[],done:[],iv:{},clr:{},wo:{},by:'',tr:[],log:[],proj:[],up:[],bk:[]};
 try{const o=localStorage.getItem('flanco-maint-v1');if(o){const v=JSON.parse(o);L.faults=v.faults||[];L.pre=v.pre||{}}}catch(e){}
 try{const r=localStorage.getItem(KEY);if(r)L=Object.assign(L,JSON.parse(r))}catch(e){}
 (function(){const P={AG08:{d:'2026-12-13',s:'fault',n:'Two way radio not working'},GEN03:{d:'2026-12-13',s:'fault',n:'Fuel gauge inaccurate'},GA100061:{d:'2026-12-13',s:'fault',n:'Due for service'},EX455:{d:'2026-12-13',s:'clear',n:''},WL05:{d:'2026-12-13',s:'fault',n:'Chip windscreen, park brake switch fault, washer not working'},FR02:{d:'2026-12-13',s:'fault',n:'Slew drifts, air con issue, overload when slewing left, hydraulics jumping'},LV13:{d:'2026-12-13',s:'fault',n:'Engine light, tail light globe, head light globe, cracked windscreen, horn not working'},LV36:{d:'2026-12-13',s:'fault',n:'Multiple defects'},BC19:{d:'2026-12-13',s:'clear',n:''},EX14:{d:'2026-12-13',s:'fault',n:'Mirrors, air conditioner not working'},BC17:{d:'2026-12-13',s:'clear',n:''},RS232:{d:'2026-12-13',s:'fault',n:'Horn disconnected, reverse camera not working, radio 2-way cant call out'},LV37:{d:'2026-12-13',s:'fault',n:'Multiple daily defects not rectified'},WL02:{d:'2026-12-13',s:'fault',n:'LH front mirror cracked'},EX438:{d:'2026-12-09',s:'clear',n:''},WL04:{d:'2026-12-12',s:'fault',n:'Windscreen cracked LHS, no spare tyre, park brake fault'},GEN17:{d:'2026-12-12',s:'fault',n:'Fuel gauge inaccurate'},AG03:{d:'2026-12-13',s:'fault',n:'No air con, steering wheel moves unsafely, no spare tyres, bowl con not charger required'},LP7H1:{d:'2026-12-07',s:'clear',n:''},LV29:{d:'2026-12-13',s:'clear',n:''},WC02:{d:'2026-12-13',s:'fault',n:'Engine light on, DPF no burn off, PPD seal not working'}};for(const[a,v]of Object.entries(P))if(!L.pre[a]||L.pre[a].d<v.d)L.pre[a]=v})();
 /* ---- shared store: one document per entry, so other people's changes merge and never overwrite each other ---- */
-const COLS=['faults','rd','done','tr','wo','pre','clr','iv','log','proj','up'],LISTS=['faults','rd','done','tr','log','proj','up'];
+const COLS=['faults','rd','done','tr','wo','pre','clr','iv','log','proj','up','bk'],LISTS=['faults','rd','done','tr','log','proj','up','bk'];
 const hid=x=>{x=String(x);let a=5381,b=52711;for(let i=0;i<x.length;i++){const c=x.charCodeAt(i);a=((a*33)^c)>>>0;b=((b*31)+c)>>>0}return a.toString(36)+'-'+b.toString(36)+'-'+x.length.toString(36)};
 let R={},SAVING=false,REDIRTY=false,POLL=null;const PASSKEY='fmb-pass';
 function items(){const m={};LISTS.forEach(c=>L[c].forEach(x=>m[c+'/'+x.i]=x));
@@ -295,7 +295,7 @@ function items(){const m={};LISTS.forEach(c=>L[c].forEach(x=>m[c+'/'+x.i]=x));
  Object.entries(L.pre).forEach(([a,c])=>m['pre/'+hid(a)]=Object.assign({},c,{a}));
  Object.keys(L.clr).forEach(a=>m['clr/'+hid(a)]={a});
  Object.entries(L.iv).forEach(([k,v])=>m['iv/'+hid(k)]={k,v});return m}
-function fromR(){const n={faults:[],rd:[],done:[],tr:[],log:[],proj:[],up:[],wo:{},pre:{},clr:{},iv:{}};
+function fromR(){const n={faults:[],rd:[],done:[],tr:[],log:[],proj:[],up:[],bk:[],wo:{},pre:{},clr:{},iv:{}};
  for(const p in R){const c=p.split('/')[0],o=JSON.parse(R[p]);
   if(LISTS.includes(c))n[c].push(o);
   else if(c==='wo'){const k=o.k;delete o.k;n.wo[k]=o}
@@ -1249,34 +1249,51 @@ function rsBaseKind(a){
  if(a.step==='Draft')return'new';
  return'ok';
 }
-function rsStateAt(a,trs,base,d){
- const s=rsSiteOn(a,trs,d),moved=trs.some(t=>t.d===d);
- if(base!=='ok')return{cls:base,site:s,moved};
- return{cls:rsYard(s)?'idle':'onsite',site:s,moved};
+function rsEvents(a){
+ const evs=[];
+ L.tr.filter(x=>x.a===a.id).forEach(t=>evs.push({d:t.d,i:t.i,ev:'move',to:t.to,travel:+t.tr||0}));
+ (L.bk||[]).filter(x=>x.a===a.id).forEach(b=>{evs.push({d:b.d,i:b.i,ev:b.kind});if(b.until)evs.push({d:addD(b.until,1),i:b.i+0.5,ev:'resume'})});
+ evs.sort((x,y)=>x.d.localeCompare(y.d)||x.i-y.i);
+ return evs;
+}
+function rsStateAt(a,evs,base,d){
+ let site=a.site,kind=base,moved=false;
+ for(const e of evs){
+  if(e.d>d)break;
+  if(e.ev==='move'){
+   if(e.travel>0&&d<addD(e.d,e.travel))return{cls:'transit',site,dest:e.to,moved:e.d===d};
+   site=e.to;kind=base==='disposal'?'disposal':'ok';moved=(e.d===d)||(e.travel>0&&d===addD(e.d,e.travel));
+  }else if(e.ev==='resume'){kind='ok';moved=false}
+  else{kind=e.ev;moved=(e.d===d)}
+ }
+ if(kind==='ok')return{cls:rsYard(site)?'idle':'onsite',site,moved};
+ return{cls:kind,site,moved};
 }
 function vRoster(){
  const N=42,start=addD(TODAY,-14+(S.rsk||0)*7);
  const days=[];for(let i=0;i<N;i++)days.push(addD(start,i));
  const dow=d=>new Date(U(d)).getUTCDay();
- let list=A0.map(a=>({a,trs:rsTrs(a.id),base:rsBaseKind(a)}));
+ let list=A0.map(a=>({a,trs:rsTrs(a.id),evs:rsEvents(a),base:rsBaseKind(a)}));
  if(S.rsf)list=list.filter(o=>o.a.site===S.rsf||days.some(d=>rsSiteOn(o.a,o.trs,d)===S.rsf));
  const groups={};list.forEach(o=>{const g=S.rsg==='flat'?'All equipment':rsCatN(o.a.cat||'Other');(groups[g]=groups[g]||[]).push(o)});
  const gnames=Object.keys(groups).sort((x,y)=>{const ix=RS_CATORD.indexOf(x),iy=RS_CATORD.indexOf(y);return(ix<0?99:ix)-(iy<0?99:iy)||x.localeCompare(y)});
- const sitesShown=new Set();list.forEach(o=>days.forEach(d=>{const st=rsStateAt(o.a,o.trs,o.base,d);if(st.cls==='onsite')sitesShown.add(st.site)}));
+ const sitesShown=new Set();list.forEach(o=>days.forEach(d=>{const st=rsStateAt(o.a,o.evs,o.base,d);if(st.cls==='onsite')sitesShown.add(st.site)}));
  const hd=days.map(d=>{const dd=new Date(U(d)),day=dd.getUTCDate(),we=dow(d)===0||dow(d)===6,td=d===TODAY,fm=day===1||d===start;
    return `<div class="rs-d${we?' we':''}${td?' td':''}" title="${fmt(d)}">${fm?`<span class="rs-mo">${dd.toLocaleDateString('en-AU',{month:'short',timeZone:'UTC'})}</span>`:''}<b>${day}</b></div>`}).join('');
- const cellFor=st=>{
-   if(st.cls==='idle')return `<div class="rs-c rs-idle${st.moved?' rs-mv':''}" title="Idle · ${esc(st.site)}">${esc(rsShort(st.site))}</div>`;
-   if(st.cls==='repair')return `<div class="rs-c rs-repair" title="In repair">Repair</div>`;
-   if(st.cls==='new')return `<div class="rs-c rs-newc" title="New / awaiting allocation">New</div>`;
-   if(st.cls==='disposal')return `<div class="rs-c rs-disp" title="Disposal / decommissioned">${esc(rsShort(st.site))}</div>`;
-   return `<div class="rs-c rs-on${st.moved?' rs-mv':''}" style="--h:${rsHue(st.site)}" title="${esc(st.site)}${st.moved?' · moved here':''}">${esc(rsShort(st.site))}</div>`;
+ const cellFor=(st,aid,d)=>{const b=`data-act="rsday" data-id="${esc(aid)}" data-d="${d}"`;
+   if(st.cls==='idle')return `<div class="rs-c rs-idle${st.moved?' rs-mv':''}" ${b} title="Idle · ${esc(st.site)} · ${fmt(d)} — click to book">${esc(rsShort(st.site))}</div>`;
+   if(st.cls==='repair')return `<div class="rs-c rs-repair" ${b} title="In repair · ${fmt(d)} — click to book">Repair</div>`;
+   if(st.cls==='service')return `<div class="rs-c rs-service" ${b} title="Servicing · ${fmt(d)} — click to book">Service</div>`;
+   if(st.cls==='transit')return `<div class="rs-c rs-transit" ${b} title="In transit to ${esc(st.dest)} · ${fmt(d)}">→ ${esc(rsShort(st.dest))}</div>`;
+   if(st.cls==='new')return `<div class="rs-c rs-newc" ${b} title="New / awaiting allocation · ${fmt(d)} — click to book">New</div>`;
+   if(st.cls==='disposal')return `<div class="rs-c rs-disp" ${b} title="Disposal / decommissioned · ${fmt(d)}">${esc(rsShort(st.site))}</div>`;
+   return `<div class="rs-c rs-on${st.moved?' rs-mv':''}" ${b} style="--h:${rsHue(st.site)}" title="${esc(st.site)} · ${fmt(d)}${st.moved?' · moved here':''} — click to book">${esc(rsShort(st.site))}</div>`;
  };
- const summary=items=>{const c={onsite:0,idle:0,repair:0,new:0,disposal:0};items.forEach(o=>c[rsStateAt(o.a,o.trs,o.base,TODAY).cls]++);
-   const p=[];if(c.onsite)p.push(c.onsite+' on site');if(c.idle)p.push(c.idle+' idle');if(c.repair)p.push(c.repair+' in repair');if(c.new)p.push(c.new+' new');if(c.disposal)p.push(c.disposal+' disposal');
+ const summary=items=>{const c={onsite:0,idle:0,transit:0,repair:0,service:0,new:0,disposal:0};items.forEach(o=>{const k=rsStateAt(o.a,o.evs,o.base,TODAY).cls;c[k]=(c[k]||0)+1});
+   const p=[];if(c.onsite)p.push(c.onsite+' on site');if(c.idle)p.push(c.idle+' idle');if(c.transit)p.push(c.transit+' in transit');if(c.repair)p.push(c.repair+' in repair');if(c.service)p.push(c.service+' servicing');if(c.new)p.push(c.new+' new');if(c.disposal)p.push(c.disposal+' disposal');
    return p.join(' · ')||'—'};
  const rowHtml=o=>{const a=o.a;
-   const cells=days.map(d=>cellFor(rsStateAt(a,o.trs,o.base,d))).join('');
+   const cells=days.map(d=>cellFor(rsStateAt(a,o.evs,o.base,d),a.id,d)).join('');
    return `<div class="rs-row"><div class="rs-lc">`+
      `<div class="rs-cc rs-idc"><button class="rs-id" data-act="open" data-id="${esc(a.id)}">${esc(a.id)}</button></div>`+
      `<div class="rs-cc rs-typc">${esc(a.type||'')}</div>`+
@@ -1284,7 +1301,7 @@ function vRoster(){
      `</div><div class="rs-track" style="--n:${N}">${cells}</div></div>`};
  const body=gnames.map(g=>{const items=groups[g].slice().sort((x,y)=>x.a.id.localeCompare(y.a.id));
    return `<div class="rs-grp"><div class="rs-lc rs-gl">${esc(g)} <span class="rs-gc">${items.length}</span></div><div class="rs-track rs-gsum" style="--n:${N}">Today: ${summary(items)}</div></div>`+items.map(rowHtml).join('')}).join('');
- const leg=[['on','On site (colour = site)'],['idle','Idle / at yard'],['repair','In repair'],['newc','New / awaiting'],['disp','Disposal']].map(([c,l])=>`<span class="rs-lg"><i class="rs-sw rs-${c}"></i>${l}</span>`).join('');
+ const leg=[['on','On site (colour = site)'],['idle','Idle / at yard'],['transit','In transit'],['repair','In repair'],['service','Servicing'],['newc','New / awaiting'],['disp','Disposal']].map(([c,l])=>`<span class="rs-lg"><i class="rs-sw rs-${c}"></i>${l}</span>`).join('');
  const siteOpts=['<option value="">All sites</option>'].concat([...sitesShown].sort().map(s=>`<option ${S.rsf===s?'selected':''} value="${esc(s)}">${esc(rsShort(s))}</option>`)).join('');
  return `<style>
   .rs-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
@@ -1312,7 +1329,10 @@ function vRoster(){
   .rs-d b{font-size:13px;color:var(--ink,#1a1d24);font-weight:600;font-variant-numeric:tabular-nums}
   .rs-d.we{background:var(--grey-soft,#f6f7f9)}.rs-d.td{background:#fff6d6}
   .rs-mo{font-size:9px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:var(--bad,#c3161c)}
-  .rs-c{display:flex;align-items:center;justify-content:flex-start;border-right:1px solid var(--surface,#fff);font-size:11px;font-weight:600;overflow:hidden;white-space:nowrap;padding:0 4px}
+  .rs-c{display:flex;align-items:center;justify-content:flex-start;border-right:1px solid var(--surface,#fff);font-size:11px;font-weight:600;overflow:hidden;white-space:nowrap;padding:0 4px;cursor:pointer}
+  .rs-c:hover{outline:2px solid var(--bad,#c3161c);outline-offset:-2px;position:relative;z-index:1}
+  .rs-service{background:repeating-linear-gradient(135deg,#fef3c7 0 6px,#fde68a 6px 12px);color:#92400e;font-weight:600}
+  .rs-transit{background-color:#e0e7ff;background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.05) 0 5px,transparent 5px 10px);color:#3730a3;font-style:italic}
   .rs-on{background:hsl(var(--h) 72% 88%);color:hsl(var(--h) 55% 28%)}
   .rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 6px,#e8eaed 6px 12px);color:#8a909c;font-weight:500}
   .rs-repair{background:repeating-linear-gradient(135deg,#e5e7eb 0 6px,#d5d8de 6px 12px);color:#6b7280;font-weight:600}
@@ -1324,6 +1344,7 @@ function vRoster(){
   .rs-sw{width:13px;height:13px;border-radius:3px;display:inline-block}
   .rs-sw.rs-on{background:hsl(215 72% 85%)}.rs-sw.rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 3px,#e8eaed 3px 6px);border:1px solid #d0d5dd}
   .rs-sw.rs-repair{background:repeating-linear-gradient(135deg,#e5e7eb 0 3px,#d5d8de 3px 6px)}.rs-sw.rs-newc{background:#dbeafe}.rs-sw.rs-disp{background:#e5e7eb}
+  .rs-sw.rs-transit{background:#e0e7ff}.rs-sw.rs-service{background:repeating-linear-gradient(135deg,#fef3c7 0 3px,#fde68a 3px 6px)}
  </style>
  <div class="card"><h2>Equipment Roster <span class="mut">who's where, day by day — built live from allocations and board transfers</span></h2>
   <div class="pad">
@@ -1340,6 +1361,42 @@ function vRoster(){
    <div class="rs-leg">${leg}</div>
    <p class="mut" style="margin:10px 0 0">Enter a transfer once (with ⇄, or on an asset) and it updates the board, Plant Utilisation and this roster together — no double entry.</p>
   </div></div>`;
+}
+function bkArr(){const d=$('#bk_d')?$('#bk_d').value:'',t=+($('#bk_tr')?$('#bk_tr').value:0)||0,e=$('#bk_arr');if(e)e.textContent=d?'Arrives '+fmt(addD(d,t)):''}
+function bkOpen(aid,d){
+ const a=A0.find(x=>x.id===aid);if(!a)return;const trs=rsTrs(aid),cur=rsSiteOn(a,trs,d);
+ const aOpts=A0.map(x=>`<option value="${esc(x.id)}" ${x.id===aid?'selected':''}>${esc(x.id)} · ${esc(x.type||'')}${x.make?' · '+esc(x.make):''} · ${esc(rsShort(rsSiteOn(x,rsTrs(x.id),d)))}</option>`).join('');
+ const sites=[...new Set([...allSites(),'Bayswater Office','Kalgoorlie Office'])].sort();
+ const toOpts=sites.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');
+ $('#mp').innerHTML=`<button class="btn sm x" data-act="mclose">Close</button>
+  <h2>${esc(a.id)} · ${esc(a.type||'')}</h2>
+  <p class="mut" style="margin:4px 0 12px">Currently ${esc(rsShort(cur))} on ${fmt(d)}. Book a move with travel time, or plan idle time, servicing or repair, from any date. With an until date, it returns the day after.</p>
+  <form class="f" id="bkf" data-a="${esc(aid)}">
+   <label>Asset<select id="bk_a">${aOpts}</select></label>
+   <label>Action<select id="bk_act"><option value="move">Move to another site or yard</option><option value="idle">Idle time</option><option value="service">Servicing</option><option value="repair">Repair</option></select></label>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>From<input type="date" id="bk_d" value="${d}"></label><label>Until (optional)<input type="date" id="bk_u"></label></div>
+   <div id="bk_movef">
+    <label>Going to<select id="bk_to">${toOpts}</select></label>
+    <label>Travel time (days)<input type="number" id="bk_tr" min="0" step="1" value="0"> <span class="mut" id="bk_arr" style="font-size:12px"></span></label>
+   </div>
+   <label>Note<textarea id="bk_n" rows="2" placeholder="e.g. 500 hr service, float booked Thursday"></textarea></label>
+   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Save</button></div>
+  </form>`;
+ $('#md').classList.add('on');
+ const to=$('#bk_to');if(to)to.value=cur;bkArr();
+}
+function bkSave(f){
+ const aid=$('#bk_a').value,actv=$('#bk_act').value,d=$('#bk_d').value,u=$('#bk_u').value,n=$('#bk_n').value.trim(),by=L.by||'';
+ if(!aid||!d)return;const a=A0.find(x=>x.id===aid);if(!a)return;const trs=rsTrs(aid);
+ if(actv==='move'){const to=$('#bk_to').value,tr=+$('#bk_tr').value||0;if(!to){return}
+  const e={i:Date.now(),a:aid,from:rsSiteOn(a,trs,d),to,d,by,n};if(tr>0)e.tr=tr;L.tr.push(e);
+  act('Transfer booked',aid,to+(tr>0?' · '+tr+'d travel':'')+(u?' · until '+fmt(u):''));
+  if(u)L.tr.push({i:Date.now()+1,a:aid,from:to,to:rsSiteOn(a,trs,d),d:addD(u,1),by,n:'Auto-return after booking'});
+ }else{
+  L.bk.push({i:Date.now(),a:aid,kind:actv,d,until:u||'',by,n});
+  act(({idle:'Idle booked',service:'Service booked',repair:'Repair booked'})[actv]||'Booking',aid,fmt(d)+(u?' to '+fmt(u):' (ongoing)'));
+ }
+ save();build();mClose();render(true);
 }
 function render(keep){
  const v=view();
@@ -1377,6 +1434,7 @@ document.addEventListener('click',e=>{
  else if(a==='co')coOpen(t.dataset.k)
  else if(a==='tr')trOpen(id)
  else if(a==='rsk'){const d=t.dataset.d;S.rsk=d==='0'?0:(S.rsk||0)+(+d);render(true)}
+ else if(a==='rsday')bkOpen(t.dataset.id,t.dataset.d)
  else if(a==='upconfirm')upConfirm(id)
  else if(a==='projnew')projOpen()
  else if(a==='upall')doUploadAll()
@@ -1423,10 +1481,13 @@ document.addEventListener('change',e=>{
  else if(t.id==='rpt'){S.rt=t.value;render(true)}
  else if(t.id==='rsf'){S.rsf=t.value;render(true)}
  else if(t.id==='rsg'){S.rsg=t.value;render(true)}
+ else if(t.id==='bk_act'){const m=$('#bk_movef');if(m)m.hidden=t.value!=='move'}
+ else if(t.id==='bk_d'||t.id==='bk_tr'){bkArr()}
 });
 document.addEventListener('submit',e=>{
  const f=e.target;e.preventDefault();
  if(f.dataset&&f.dataset.up){doUpload(f.dataset.up);return}
+ if(f.id==='bkf'){bkSave(f);return}
  if(f.id==='amf'){amendSave(f);return}
  if(f.id==='trf'){const id=f.dataset.id,r=rows.find(x=>x.id===id),to=$('#trto').value,d=$('#trd').value,by=$('#trb').value.trim();if(!r||!to||!d)return;
   L.tr.push({i:Date.now(),a:id,from:siteAt(r,d),to,d,by,n:$('#trn').value.trim()});L.by=by;save();mClose();refresh(id)}
