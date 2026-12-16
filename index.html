@@ -1312,7 +1312,7 @@ function vRoster(){
   .rs-d b{font-size:13px;color:var(--ink,#1a1d24);font-weight:600;font-variant-numeric:tabular-nums}
   .rs-d.we{background:var(--grey-soft,#f6f7f9)}.rs-d.td{background:#fff6d6}
   .rs-mo{font-size:9px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:var(--bad,#c3161c)}
-  .rs-c{display:flex;align-items:center;justify-content:center;border-right:1px solid var(--surface,#fff);font-size:11px;font-weight:600;overflow:hidden;white-space:nowrap;padding:0 3px}
+  .rs-c{display:flex;align-items:center;justify-content:flex-start;border-right:1px solid var(--surface,#fff);font-size:11px;font-weight:600;overflow:hidden;white-space:nowrap;padding:0 4px}
   .rs-on{background:hsl(var(--h) 72% 88%);color:hsl(var(--h) 55% 28%)}
   .rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 6px,#e8eaed 6px 12px);color:#8a909c;font-weight:500}
   .rs-repair{background:repeating-linear-gradient(135deg,#e5e7eb 0 6px,#d5d8de 6px 12px);color:#6b7280;font-weight:600}
@@ -1334,7 +1334,7 @@ function vRoster(){
     <span class="mut">${fmt(start)} – ${fmt(days[N-1])} · ${list.length} assets</span>
    </div>
    <div class="rs-wrap"><div class="rs-g">
-    <div class="rs-row rs-hd"><div class="rs-lc"><div class="rs-cc rs-idc">Asset</div><div class="rs-cc rs-typc">Type</div><div class="rs-cc rs-makc">Make</div></div><div class="rs-days">${hd}</div></div>
+    <div class="rs-row rs-hd"><div class="rs-lc"><div class="rs-cc rs-idc">Asset</div><div class="rs-cc rs-typc">Type</div><div class="rs-cc rs-makc">Make</div></div><div class="rs-days" style="--n:${N}">${hd}</div></div>
     ${body||'<div class="rs-row"><div class="rs-lc"><div class="rs-cc rs-idc">No assets</div></div><div class="rs-track" style="--n:'+N+'"></div></div>'}
    </div></div>
    <div class="rs-leg">${leg}</div>
