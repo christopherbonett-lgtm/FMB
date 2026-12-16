@@ -505,6 +505,8 @@ function vUtil(){
  <div class="card"><h2>Transfers applied <span class="mut">days counted on the new job from the transfer date, until the asset's next transfer or today</span></h2><div class="tw"><table><thead><tr><th>Transfer date</th><th>Asset</th><th>From</th><th>To</th><th>Days moved${per==='all'?'':' in period'}</th><th>By</th><th>Register</th></tr></thead><tbody>${trs.map(t=>{const u=M.unit[t.a];const r=rows.find(x=>x.id===t.a);return `<tr><td>${fmt(t.d)}</td><td class="id">${esc(t.a)}<div class="mut">${esc(u?u[8]:(r&&r.desc)||'')}</div></td><td>${esc(t.from||'')}</td><td>${esc(t.to||'')}</td><td>${Math.round(mvBy[t.i]||0)}</td><td>${t.by?esc(t.by):'<span class="mut">Not recorded</span>'}</td><td class="mut">${u?'On register':'Not on allocation register: days counted, no hire rate'}</td></tr>`}).join('')||'<tr><td colspan="7" class="mut">No transfers recorded yet. Transfers made from an asset on the Assets page appear here and update every figure on this page.</td></tr>'}</tbody></table></div></div>`;
 }
 
+const SEEDUP=[{"i":1797389609129,"a":"LV37","type":"Pre-start","name":"261312-LV37.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797389609129-261312-LV37.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""},{"i":1797390633453,"a":"BC17","type":"Pre-start","name":"261213-BC17.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797390633453-261213-BC17.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""},{"i":1797390687985,"a":"","type":"Pre-start","name":"261213-EX455.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797390687985-261213-EX455.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""},{"i":1797390858420,"a":"FR02","type":"Pre-start","name":"261213-FR02.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797390858420-261213-FR02.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""},{"i":1797390894120,"a":"LV36","type":"Pre-start","name":"261213-LV36.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797390894120-261213-LV36.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""},{"i":1797390951400,"a":"TT07","type":"Pre-start","name":"261213-TT07.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797390951400-261213-TT07.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""},{"i":1797390999283,"a":"WL02","type":"Pre-start","name":"261312-WL02.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797390999283-261312-WL02.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""},{"i":1797400575526,"a":"WL04","type":"Pre-start","name":"261213_WL04.pdf","mime":"application/pdf","url":"https://fmb-xi.vercel.app/documents/1797400575526-261213_WL04.pdf","d":"2026-12-13","by":"","note":"Uploaded on the live board","val":""}];
+function allUp(){const m={};[...SEEDUP,...L.up].forEach(u=>{if(u&&u.i!=null)m[String(u.i)]=u});return Object.values(m)}
 /* ---- Uploads: drag in any documents, analyse them, route to an asset, update readings/services, keep originals ---- */
 let PDFJS=null;
 function loadPdfjs(){if(PDFJS)return PDFJS;PDFJS=new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}res(window.pdfjsLib||null)};sc.onerror=()=>res(null);document.head.appendChild(sc)});return PDFJS}
@@ -552,7 +554,7 @@ async function doUpload(itemId){
  }catch(e){item.status='ready';if(msg)msg.textContent='Upload failed — try again.'}
 }
 async function doUploadAll(){for(const item of S.upq.slice()){if(item.status==='ready')await doUpload(item.id)}}
-function upSection(id){const u=L.up.filter(x=>x.a===id).sort((a,b)=>b.i-a.i);if(!u.length)return'';
+function upSection(id){const u=allUp().filter(x=>x.a===id).sort((a,b)=>b.i-a.i);if(!u.length)return'';
  return '<h3>Uploaded documents</h3><div>'+u.map(x=>`<div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(x.type)}</b> · ${fmt(x.d)}${x.by?' · '+esc(x.by):''}<div>${esc(x.name)} <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(x.url)}" download="${esc(x.name)}">Download</a></div></div>`).join('')+'</div>';
 }
 function upItemCard(p){
@@ -571,7 +573,7 @@ function upItemCard(p){
   </form></div></div>`;
 }
 function vUploads(){
- const up=L.up.slice().sort((a,b)=>b.i-a.i);const q=S.upq;const nready=q.filter(x=>x.status==='ready').length;
+ const up=allUp().slice().sort((a,b)=>b.i-a.i);const q=S.upq;const nready=q.filter(x=>x.status==='ready').length;
  return `<div class="card" style="margin-bottom:16px"><h2>Upload documents</h2><div class="pad">
    <p class="mut" style="margin-top:0">Drag in one or more files of any kind — service sheets, invoices, pre-starts, hours or odometer updates, photos — or choose them. Each document is analysed, matched to an asset where it can be, and filed. Readings and services update the asset. Up to about 4 MB per file.</p>
    <div id="updz" class="updz"><b>Drag files here</b><div class="mut">drop one or many, or</div><label class="btn solid" style="cursor:pointer;display:inline-block;margin-top:8px">Choose files<input type="file" id="upf" multiple style="display:none"></label></div>
@@ -763,7 +765,7 @@ function actList(){
  L.rd.forEach(r=>{if(valid(r.i)&&r.src!=='Service record')add(r.i,r.src==='Imported'?'Reading imported':'Reading entered',r.a,r.by,fmtN(r.v)+' (dated '+fmt(r.d)+')','','rd',r.i)});
  L.done.forEach(r=>{if(valid(r.i))add(r.i,'Service recorded',r.a,r.by,fmt(r.d)+(r.r!=null?' · '+fmtN(r.r):'')+(r.n?' · '+r.n:''),'','done',r.i)});
  L.tr.forEach(r=>{if(valid(r.i))add(r.i,'Asset transferred',r.a,r.by,(r.from||'?')+' to '+(r.to||'?')+(r.n?' · '+r.n:''),'','tr',r.i)});
- L.up.forEach(u=>{if(valid(u.i))add(u.i,'Document uploaded',u.a,u.by,(u.type||'Document')+(u.name?' · '+u.name:''),'','up',u.i)});
+ allUp().forEach(u=>{if(valid(u.i))add(u.i,'Document uploaded',u.a,u.by,(u.type||'Document')+(u.name?' · '+u.name:''),'','up',u.i)});
  L.proj.forEach(pr=>{const pt=pr.t||pr.i;if(valid(pt))add(pt,'Project added',((pr.no||'')+' '+(pr.name||'')).trim(),pr.by,'','','proj',pr.i)});
  L.log.forEach(g=>add(g.t,g.k,g.a,g.by,g.x,'','log',g.i));
  const logged=new Set(L.log.filter(g=>g.r).map(g=>g.r));
