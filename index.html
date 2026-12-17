@@ -541,6 +541,38 @@ function classify(name,text){
  if(dm){let day=dm[1],mo=dm[2],yr=dm[3];if(yr.length===2)yr='20'+yr;if(+mo>=1&&+mo<=12&&+day>=1&&+day<=31)d=yr+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0')}
  return {asset,type,val,d,suggest}
 }
+let XLSXP=null;
+function loadXLSX(){if(XLSXP)return XLSXP;XLSXP=new Promise(res=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX||null);s.onerror=()=>res(null);document.head.appendChild(s)});return XLSXP}
+const isSheetFile=f=>/sheet|excel|csv/i.test(f.type||'')||/\.(xlsx|xls|csv|tsv)$/i.test(f.name||'');
+async function sheetRows(file){try{const X=await loadXLSX();if(!X)return null;const buf=await file.arrayBuffer();const wb=X.read(buf,{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];if(!ws)return null;return X.utils.sheet_to_json(ws,{defval:'',raw:false})}catch(e){return null}}
+function colOf(row,names){for(const k of Object.keys(row)){const kl=k.toLowerCase();if(names.some(n=>kl.includes(n)))return row[k]}return ''}
+function normId(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O(?=\d)/g,'0').replace(/(?<=\d)O/g,'0')}
+function firstNum(s){const m=String(s==null?'':s).replace(/,/g,'').match(/\d+(?:\.\d+)?/);return m?m[0]:''}
+function parseAu(s){const m=String(s||'').match(/(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})/);if(!m)return'';let d=+m[1],mo=+m[2],y=m[3];if(y.length===2)y='20'+y;if(mo<1||mo>12||d<1||d>31)return'';return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+function parseInspection(rows){return rows.map(r=>{
+ const rawA=colOf(r,['asset','plant no','unit','fleet']),rd=colOf(r,['reading','hours','odo','km']),dt=colOf(r,['week ending','date']);
+ const doc=(colOf(r,['document type','doc type'])||'').toString().toLowerCase(),note=colOf(r,['comment','defect','notes','fault']),by=colOf(r,['checked by','operator','inspector']);
+ const n=normId(rawA),hit=A0.find(a=>a.id.toUpperCase()===n),asset=hit?hit.id:'';
+ const type=/service|invoice|repair/.test(doc)?'Service record':'Pre-start';
+ return {rawA:String(rawA||''),asset,suggest:asset?[]:assetSuggest(' '+n+' '),val:firstNum(rd),d:parseAu(dt)||TODAY,type,note:String(note||'').slice(0,200),by:String(by||'')};
+}).filter(r=>r.rawA||r.val)}
+async function doUploadImport(itemId){
+ const item=S.upq.find(x=>x.id===itemId);if(!item||!item.multi||item.status==='saving')return;const msg=uF(item.id,'_msg');
+ const ready=(item.rows||[]).filter(r=>r.asset&&r.val!==''&&r.val!=null);
+ if(!ready.length){if(msg)msg.textContent='No rows yet have both an asset and a reading.';return}
+ if(!pass()){if(msg)msg.textContent='Enter the save passcode to import.';askPass();return}
+ item.status='saving';if(msg)msg.textContent='Importing…';
+ try{let url='';
+  try{const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(item.file)});
+   const r=await fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({passcode:pass(),name:item.name,mime:item.mime,dataB64:b64})});
+   if(r.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
+   if(r.ok)url=(await r.json()).url}catch(e){}
+  const i0=Date.now(),by0=(ready.find(r=>r.by)||{}).by||L.by||'';
+  L.up.push({i:i0,a:'',type:'Inspection sheet',name:item.name,mime:item.mime,size:item.size,url,d:TODAY,by:by0,ex:item.rows.length+' rows · '+ready.length+' readings imported',exc:{type:'Inspection sheet',asset:'',val:''}});
+  ready.forEach((r,idx)=>L.rd.push({i:i0+1+idx,a:r.asset,v:+String(r.val).replace(/,/g,''),d:r.d||TODAY,by:r.by||by0,src:'Inspection import',n:r.note||''}));
+  S.upq=S.upq.filter(x=>x.id!==item.id);save();build();render(true);
+ }catch(e){item.status='ready';if(msg)msg.textContent='Import failed — try again.'}
+}
 function upAdd(files){
  if(!files||!files.length)return;
  if(location.hash!=='#uploads')location.hash='uploads';
@@ -550,6 +582,9 @@ function upAdd(files){
  });
  render(true);
  (async()=>{for(const item of S.upq){if(item.status!=='analysing')continue;
+   if(isSheetFile(item.file)){item.prog='Reading spreadsheet…';if(location.hash==='#uploads')render(true);const rws=await sheetRows(item.file);
+     if(rws&&rws.length>=2&&Object.keys(rws[0]||{}).some(k=>/asset|plant no|unit|fleet/i.test(k))){item.rows=parseInspection(rws);item.multi=true;item.cls={asset:'',type:'Inspection sheet',val:'',d:''};item.cls0={...item.cls};item.prog='';item.status='ready';if(location.hash==='#uploads')render(true);continue}
+     item.prog='';}
    const scan=isImgFile(item.file)||/pdf/i.test(item.mime||'');
    if(scan){item.prog='Reading document…';if(location.hash==='#uploads')render(true)}
    const text=await fileText(item.file,scan?(fr=>{item.prog='Recognising text… '+Math.round(fr*100)+'%'}):null);
@@ -603,13 +638,30 @@ async function doUpload(itemId,confirmed){
   S.upq=S.upq.filter(x=>x.id!==item.id);save();build();render(true);
  }catch(e){item.status='ready';if(msg)msg.textContent='Upload failed — try again.'}
 }
-async function doUploadAll(){for(const item of S.upq.slice()){if(item.status==='ready')await doUpload(item.id)}}
+async function doUploadAll(){for(const item of S.upq.slice()){if(item.status!=='ready')continue;
+  if(item.multi){await doUploadImport(item.id);continue}
+  const a=(uF(item.id,'_a')||{}).value||item.cls.asset,type=(uF(item.id,'_t')||{}).value||item.cls.type,val=((uF(item.id,'_v')||{}).value||item.cls.val||'').toString().trim();
+  if(upFlags(a,type,val).length)continue;
+  await doUpload(item.id,true);
+}}
 function upSection(id){const u=allUp().filter(x=>x.a===id).sort((a,b)=>b.i-a.i);if(!u.length)return'';
  return '<h3>Uploaded documents</h3><div>'+u.map(x=>`<div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(x.type)}</b> · ${fmt(x.d)}${x.by?' · '+esc(x.by):''}${upExText(x)?' · '+esc(upExText(x)):''}<div>${esc(x.name)} <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(x.url)}" download="${esc(x.name)}">Download</a></div></div>`).join('')+'</div>';
 }
 function upItemCard(p){
  const assetOpts=sel=>A0.map(a=>`<option value="${esc(a.id)}" ${sel===a.id?'selected':''}>${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('');
  if(p.status==='analysing')return `<div class="card" style="margin-bottom:12px"><div class="pad"><b>${esc(p.name)}</b> <span class="mut">${(p.size/1024).toFixed(0)} KB · ${esc(p.prog||'analysing…')}</span></div></div>`;
+ if(p.multi){const rows=p.rows||[];
+  const ready=rows.filter(r=>r.asset&&r.val!==''&&r.val!=null),noAsset=rows.filter(r=>!r.asset),noVal=rows.filter(r=>r.asset&&(r.val===''||r.val==null));
+  const unm=rows.map((r,idx)=>({r,idx})).filter(o=>!o.r.asset);
+  const sel=(idx,r)=>`<select data-act="impsel" data-id="${p.id}" data-row="${idx}" style="min-width:130px"><option value="">— pick asset —</option>${r.suggest.map(s=>`<option value="${esc(s)}">${esc(s)} ✓ did you mean</option>`).join('')}${A0.map(a=>`<option value="${esc(a.id)}">${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('')}</select>`;
+  return `<div class="card" style="margin-bottom:12px"><div class="pad">
+   <div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(p.name)}</b> · ${(p.size/1024).toFixed(0)} KB · spreadsheet · ${rows.length} rows, multiple assets</div>
+   <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:13px"><span><b style="color:var(--ok,#166534)">${ready.length}</b> ready to import</span><span><b style="color:var(--bad,#c3161c)">${noAsset.length}</b> unmatched asset</span><span><b style="color:var(--warn,#b45309)">${noVal.length}</b> no reading</span></div>
+   ${unm.length?`<div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-bottom:10px"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:4px 8px;position:sticky;top:0;background:var(--card,#fff)">Sheet says</th><th style="text-align:left;padding:4px 8px;position:sticky;top:0;background:var(--card,#fff)">Reading</th><th style="text-align:left;padding:4px 8px;position:sticky;top:0;background:var(--card,#fff)">Assign asset</th></tr></thead><tbody>${unm.slice(0,80).map(o=>`<tr><td style="padding:3px 8px;font-family:ui-monospace">${esc(o.r.rawA)||'—'}</td><td style="padding:3px 8px">${esc(o.r.val)||'—'}</td><td style="padding:3px 8px">${sel(o.idx,o.r)}</td></tr>`).join('')}</tbody></table>${unm.length>80?`<div class="mut" style="padding:6px 8px">…and ${unm.length-80} more</div>`:''}</div>`:''}
+   <div class="mut" id="${p.id}_msg"></div>
+   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="updrop" data-id="${p.id}">Remove</button><button type="button" class="btn solid" data-act="upimport" data-id="${p.id}">Import ${ready.length} reading${ready.length===1?'':'s'}</button></div>
+  </div></div>`;
+ }
  return `<div class="card" style="margin-bottom:12px"><div class="pad">
   <div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(p.name)}</b> · ${(p.size/1024).toFixed(0)} KB${p.text?' · document analysed':(p.mime.indexOf('image')===0?' · image':'')}</div>
    ${(()=>{const f=upFlags(p.cls.asset,p.cls.type,p.cls.val||'');return f.length?`<div style="background:#fde8e8;border:1px solid var(--bad,#c3161c);color:#8a1013;border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:12.5px">⚠ Couldn't read this cleanly — check before filing: ${esc(f.join('; '))}</div>`:''})()}
@@ -1503,6 +1555,7 @@ document.addEventListener('click',e=>{
  else if(a==='rsday')bkOpen(t.dataset.id,t.dataset.d)
  else if(a==='upsug'){const it=S.upq.find(x=>x.id===id);if(it){it.cls={...it.cls,asset:t.dataset.v};render(true)}}
  else if(a==='clsug'){const s=$('#cl_a');if(s)s.value=t.dataset.v}
+ else if(a==='upimport')doUploadImport(id)
  else if(a==='upconfirm')upConfirm(id)
  else if(a==='projnew')projOpen()
  else if(a==='upall')doUploadAll()
@@ -1552,6 +1605,7 @@ document.addEventListener('change',e=>{
  else if(t.id==='rsc'){S.rsc=t.value;S.rsk=0;render(true)}
  else if(t.id==='rcat'){S.rcat=t.value;render(true)}
  else if(t.id==='rq'){S.rq=t.value.trim();render(true)}
+ else if(t.dataset&&t.dataset.act==='impsel'){const it=S.upq.find(x=>x.id===t.dataset.id);if(it&&it.rows&&it.rows[+t.dataset.row]){it.rows[+t.dataset.row].asset=t.value;render(true)}}
  else if(t.id==='bk_act'){const m=$('#bk_movef');if(m)m.hidden=t.value!=='move'}
  else if(t.id==='bk_d'||t.id==='bk_tr'){bkArr()}
 });
