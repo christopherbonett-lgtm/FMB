@@ -548,13 +548,17 @@ async function sheetRows(file){try{const X=await loadXLSX();if(!X)return null;co
 function colOf(row,names){for(const k of Object.keys(row)){const kl=k.toLowerCase();if(names.some(n=>kl.includes(n)))return row[k]}return ''}
 function normId(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O(?=\d)/g,'0').replace(/(?<=\d)O/g,'0')}
 function firstNum(s){const m=String(s==null?'':s).replace(/,/g,'').match(/\d+(?:\.\d+)?/);return m?m[0]:''}
-function parseAu(s){const m=String(s||'').match(/(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})/);if(!m)return'';let d=+m[1],mo=+m[2],y=m[3];if(y.length===2)y='20'+y;if(mo<1||mo>12||d<1||d>31)return'';return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+function parseAu(s){s=String(s||'');let m=s.match(/(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})/);
+ if(m){let d=+m[1],mo=+m[2],y=m[3];if(y.length===2)y='20'+y;if(mo<1||mo>12||d<1||d>31)return'';return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+ m=s.match(/(\d{1,2})[\/\-. ](\d{1,2})(?![\/\-.\d])/);
+ if(m){let d=+m[1],mo=+m[2];if(mo<1||mo>12||d<1||d>31)return'';return TODAY.slice(0,4)+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+ return''}
 function parseInspection(rows){return rows.map(r=>{
  const rawA=colOf(r,['asset','plant no','unit','fleet']),rd=colOf(r,['reading','hours','odo','km']),dt=colOf(r,['week ending','date']);
  const doc=(colOf(r,['document type','doc type'])||'').toString().toLowerCase(),note=colOf(r,['comment','defect','notes','fault']),by=colOf(r,['checked by','operator','inspector']);
  const n=normId(rawA),hit=A0.find(a=>a.id.toUpperCase()===n),asset=hit?hit.id:'';
  const type=/service|invoice|repair/.test(doc)?'Service record':'Pre-start';
- return {rawA:String(rawA||''),asset,suggest:asset?[]:assetSuggest(' '+n+' '),val:firstNum(rd),d:parseAu(dt)||TODAY,type,note:String(note||'').slice(0,200),by:String(by||'')};
+ return {rawA:String(rawA||''),asset,suggest:asset?[]:assetSuggest(' '+n+' '),val:firstNum(rd),d:parseAu(dt),type,note:String(note||'').slice(0,200),by:String(by||'')};
 }).filter(r=>r.rawA||r.val)}
 async function doUploadImport(itemId){
  const item=S.upq.find(x=>x.id===itemId);if(!item||!item.multi||item.status==='saving')return;const msg=uF(item.id,'_msg');
@@ -568,8 +572,12 @@ async function doUploadImport(itemId){
    if(r.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
    if(r.ok)url=(await r.json()).url}catch(e){}
   const i0=Date.now(),by0=(ready.find(r=>r.by)||{}).by||L.by||'';
-  L.up.push({i:i0,a:'',type:'Inspection sheet',name:item.name,mime:item.mime,size:item.size,url,d:TODAY,by:by0,ex:item.rows.length+' rows · '+ready.length+' readings imported',exc:{type:'Inspection sheet',asset:'',val:''}});
-  ready.forEach((r,idx)=>L.rd.push({i:i0+1+idx,a:r.asset,v:+String(r.val).replace(/,/g,''),d:r.d||TODAY,by:r.by||by0,src:'Inspection import',n:r.note||''}));
+  const seen=new Set(L.rd.filter(x=>x.d).map(x=>x.a+'|'+(+String(x.v).replace(/,/g,''))+'|'+x.d));
+  let imp=0,dup=0;
+  ready.forEach((r,idx)=>{const v=+String(r.val).replace(/,/g,''),d=r.d||'',key=r.asset+'|'+v+'|'+d;
+   if(d&&seen.has(key)){dup++;return}if(d)seen.add(key);
+   L.rd.push({i:i0+1+idx,a:r.asset,v,d,by:r.by||by0,src:'Inspection import',n:r.note||''});imp++});
+  L.up.push({i:i0,a:'',type:'Inspection sheet',name:item.name,mime:item.mime,size:item.size,url,d:TODAY,by:by0,ex:item.rows.length+' rows · '+imp+' readings imported'+(dup?' · '+dup+' already on file skipped':''),exc:{type:'Inspection sheet',asset:'',val:''}});
   S.upq=S.upq.filter(x=>x.id!==item.id);save();build();render(true);
  }catch(e){item.status='ready';if(msg)msg.textContent='Import failed — try again.'}
 }
