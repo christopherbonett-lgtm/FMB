@@ -14,3 +14,4 @@
 2026-12-16 23:13 swept: index.html roster header grid var + cell alignment fix — UI only, no secrets — findings: none
 2026-12-16 23:24 swept: index.html — clickable roster day-cells open booking modal (move/idle/service/repair, from/until/travel/note); added synced bk list + transit/service states — UI+state only, no secrets — findings: none
 2026-12-17 03:38 swept: index.html — roster View scale (day/week/month, 1/3/6-month) + period aggregation, Category filter, Search box; uploads OCR images + scanned PDFs on add (tesseract.js) — UI only, no secrets — findings: none
+2026-12-17 05:44 swept: index.html uploads — replaced Filed-documents By column with Extracted (hover shows raw OCR text + detected fields); store ex/exc on records; fuzzy did-you-mean asset matching (T07->TT07) on cards + clarify modal — UI only, no secrets — findings: none
