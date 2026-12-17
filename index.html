@@ -269,6 +269,8 @@ if(a.id==='TT09'&&a.cur<60674){a.meter='60,674 km';a.cur=60674;a.lr=60674;a.ld='
 if(a.id==='GEN20'&&a.cur<7124){a.meter='7,124 hrs';a.cur=7124;a.lr=7124;a.ld='2026-10-09'}
 if(a.id==='GEN14'&&(a.cur==null||a.cur<3113)){a.meter='3,113 hrs';a.cur=3113;a.lr=3113;a.ld='2026-10-13'}
 });
+const ABASE=A0.length; /* baseline asset count; A0 entries after this are board-added rentals/assets from L.add */
+function syncAdds(){A0.length=ABASE;(L.add||[]).forEach(a=>A0.push(a))}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const p2=n=>String(n).padStart(2,'0');
@@ -282,24 +284,26 @@ const fmt=s=>s?new Date(U(s)).toLocaleDateString('en-AU',{day:'2-digit',month:'s
 const fmtN=n=>n==null?'—':Math.round(n).toLocaleString('en-AU');
 const parseD=s=>{s=String(s||'').trim();if(/^\d{4}-\d\d-\d\d$/.test(s))return s;const m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(s);return m?m[3]+'-'+p2(m[2])+'-'+p2(m[1]):null};
 const KEY='flanco-maint-v2';
-let L={faults:[],pre:{},rd:[],done:[],iv:{},clr:{},wo:{},by:'',tr:[],log:[],proj:[],up:[],bk:[]};
+let L={faults:[],pre:{},rd:[],done:[],iv:{},clr:{},wo:{},by:'',tr:[],log:[],proj:[],up:[],bk:[],add:[],dec:{}};
 try{const o=localStorage.getItem('flanco-maint-v1');if(o){const v=JSON.parse(o);L.faults=v.faults||[];L.pre=v.pre||{}}}catch(e){}
 try{const r=localStorage.getItem(KEY);if(r)L=Object.assign(L,JSON.parse(r))}catch(e){}
 (function(){const P={AG08:{d:'2026-12-13',s:'fault',n:'Two way radio not working'},GEN03:{d:'2026-12-13',s:'fault',n:'Fuel gauge inaccurate'},GA100061:{d:'2026-12-13',s:'fault',n:'Due for service'},EX455:{d:'2026-12-13',s:'clear',n:''},WL05:{d:'2026-12-13',s:'fault',n:'Chip windscreen, park brake switch fault, washer not working'},FR02:{d:'2026-12-13',s:'fault',n:'Slew drifts, air con issue, overload when slewing left, hydraulics jumping'},LV13:{d:'2026-12-13',s:'fault',n:'Engine light, tail light globe, head light globe, cracked windscreen, horn not working'},LV36:{d:'2026-12-13',s:'fault',n:'Multiple defects'},BC19:{d:'2026-12-13',s:'clear',n:''},EX14:{d:'2026-12-13',s:'fault',n:'Mirrors, air conditioner not working'},BC17:{d:'2026-12-13',s:'clear',n:''},RS232:{d:'2026-12-13',s:'fault',n:'Horn disconnected, reverse camera not working, radio 2-way cant call out'},LV37:{d:'2026-12-13',s:'fault',n:'Multiple daily defects not rectified'},WL02:{d:'2026-12-13',s:'fault',n:'LH front mirror cracked'},EX438:{d:'2026-12-09',s:'clear',n:''},WL04:{d:'2026-12-12',s:'fault',n:'Windscreen cracked LHS, no spare tyre, park brake fault'},GEN17:{d:'2026-12-12',s:'fault',n:'Fuel gauge inaccurate'},AG03:{d:'2026-12-13',s:'fault',n:'No air con, steering wheel moves unsafely, no spare tyres, bowl con not charger required'},LP7H1:{d:'2026-12-07',s:'clear',n:''},LV29:{d:'2026-12-13',s:'clear',n:''},WC02:{d:'2026-12-13',s:'fault',n:'Engine light on, DPF no burn off, PPD seal not working'}};for(const[a,v]of Object.entries(P))if(!L.pre[a]||L.pre[a].d<v.d)L.pre[a]=v})();
 /* ---- shared store: one document per entry, so other people's changes merge and never overwrite each other ---- */
-const COLS=['faults','rd','done','tr','wo','pre','clr','iv','log','proj','up','bk'],LISTS=['faults','rd','done','tr','log','proj','up','bk'];
+const COLS=['faults','rd','done','tr','wo','pre','clr','iv','log','proj','up','bk','add','dec'],LISTS=['faults','rd','done','tr','log','proj','up','bk','add'];
 const hid=x=>{x=String(x);let a=5381,b=52711;for(let i=0;i<x.length;i++){const c=x.charCodeAt(i);a=((a*33)^c)>>>0;b=((b*31)+c)>>>0}return a.toString(36)+'-'+b.toString(36)+'-'+x.length.toString(36)};
 let R={},SAVING=false,REDIRTY=false,POLL=null;const PASSKEY='fmb-pass';
 function items(){const m={};LISTS.forEach(c=>L[c].forEach(x=>m[c+'/'+x.i]=x));
  Object.entries(L.wo).forEach(([k,c])=>m['wo/'+hid(k)]=Object.assign({},c,{k}));
  Object.entries(L.pre).forEach(([a,c])=>m['pre/'+hid(a)]=Object.assign({},c,{a}));
  Object.keys(L.clr).forEach(a=>m['clr/'+hid(a)]={a});
+ Object.entries(L.dec).forEach(([a,c])=>m['dec/'+hid(a)]=Object.assign({},c,{a}));
  Object.entries(L.iv).forEach(([k,v])=>m['iv/'+hid(k)]={k,v});return m}
-function fromR(){const n={faults:[],rd:[],done:[],tr:[],log:[],proj:[],up:[],bk:[],wo:{},pre:{},clr:{},iv:{}};
+function fromR(){const n={faults:[],rd:[],done:[],tr:[],log:[],proj:[],up:[],bk:[],add:[],wo:{},pre:{},clr:{},iv:{},dec:{}};
  for(const p in R){const c=p.split('/')[0],o=JSON.parse(R[p]);
   if(LISTS.includes(c))n[c].push(o);
   else if(c==='wo'){const k=o.k;delete o.k;n.wo[k]=o}
   else if(c==='pre'){const a=o.a;delete o.a;n.pre[a]=o}
+  else if(c==='dec'){const a=o.a;delete o.a;n.dec[a]=o}
   else if(c==='clr')n.clr[o.a]=1;
   else if(c==='iv')n.iv[o.k]=o.v}
  LISTS.forEach(c=>n[c].sort((x,y)=>(x.i>y.i)-(x.i<y.i)));Object.assign(L,n)}
@@ -358,8 +362,9 @@ const NOTFAULT=/^\s*(new (asset )?purchase|insurance|ref:)/i;
 const regFault=a=>!!(a.defects&&a.defects.trim()&&!NOTFAULT.test(a.defects)&&!L.clr[a.id]);
 
 let rows=[];
-function build(){projSites();siteSel();
- rows=A0.filter(a=>a.step!=='Decommissioned'&&a.status!=='Decommissioned').map(a=>{
+function decOf(a){const d=L.dec[a.id];if(d)return !d.active;return a.step==='Decommissioned'||a.status==='Decommissioned'}
+function build(){syncAdds();projSites();siteSel();
+ rows=A0.filter(a=>!decOf(a)).map(a=>{
   const r=Object.assign({},a);
   const trs=L.tr.filter(x=>x.a===a.id).sort((x,y)=>x.d.localeCompare(y.d)||x.i-y.i);r.site0=a.site;r.trs=trs;if(trs.length)r.site=trs[trs.length-1].to;
   const sv=E0.filter(e=>e.a===a.id&&e.k==='S').map(e=>({d:e.d,r:e.ru===a.u&&(a.u==='km'||!(e.r%250===0&&e.r<=4000))?e.r:null,v:e.v,t:e.t,f:e.f}));
@@ -817,12 +822,15 @@ function vAssets(list){
  const get={def:['id',1],id:r=>r.id,site:r=>r.site,cat:r=>r.cat,cur:r=>r.cur==null?-1:r.cur,st:r=>({over:0,soon:1,chk:2,ok:3,none:4})[r.st],open:r=>-r.open,pre:r=>r.pre?r.pre.d:''};
  const l=sorted(l0,'as',get);
  const chips=[['','All'],['over','Overdue'],['soon','Due soon'],['ok','On track'],['chk','Check reading'],['none','No record'],['flt','Open faults']];
- return `<div class="card"><h2>Assets <span class="mut">${l.length} of ${rows.length}</span><span class="sp"><select id="fcat" aria-label="Category"><option value="">All categories</option>${cats.map(c=>`<option ${S.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></span></h2>
+ const decs=A0.filter(a=>decOf(a)).sort((a,b)=>a.id.localeCompare(b.id,'en',{numeric:true}));
+ return `<div class="card"><h2>Assets <span class="mut">${l.length} of ${rows.length}</span><span class="sp"><button class="btn sm solid" data-act="assetnew">+ Add asset</button><select id="fcat" aria-label="Category"><option value="">All categories</option>${cats.map(c=>`<option ${S.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></span></h2>
  <div class="chips">${chips.map(c=>`<button class="chip ${S.af===c[0]?'on':''}" data-act="af" data-f="${c[0]}">${c[1]}</button>`).join('')}</div>
  <div class="tw"><table><thead>${head('as',[['id','Asset'],['site','Site'],['cat','Category'],['cur','Reading'],['st','Service'],['open','Faults'],['pre','Last prestart'],['','']],get)}</thead><tbody>
- ${l.map(r=>`<tr tabindex="0" data-act="open" data-id="${esc(r.id)}" class="${S.sel===r.id?'rowsel':''}"><td><div class="id">${esc(r.id)}</div><div class="mut">${esc(r.type)} · ${esc(r.make)}${r.rego?' · '+esc(r.rego):''}</div></td><td>${esc(r.site)}${r.trs.length?`<div class="mut">Transferred ${fmt(r.trs[r.trs.length-1].d)}</div>`:''}</td><td class="mut">${esc(r.cat)}</td>
+ ${l.map(r=>`<tr tabindex="0" data-act="open" data-id="${esc(r.id)}" class="${S.sel===r.id?'rowsel':''}"><td><div class="id">${esc(r.id)}${r.rental?` <span class="pill p-acc">${r.term==='long'?'Long-term hire':'Short-term hire'}</span>`:''}</div><div class="mut">${esc(r.type)} · ${esc(r.make)}${r.rego?' · '+esc(r.rego):''}</div></td><td>${esc(r.site)}${r.trs.length?`<div class="mut">Transferred ${fmt(r.trs[r.trs.length-1].d)}</div>`:''}</td><td class="mut">${esc(r.cat)}</td>
  <td class="mono">${r.cur!=null?fmtN(r.cur)+' '+r.u:'—'}</td><td>${stPill(r)}</td><td>${r.open?`<span class="pill p-bad">${r.open} open</span>`:'<span class="mut">None</span>'}</td>
- <td>${r.pre?fmt(r.pre.d)+(r.pre.fault?' <span class="pill p-bad">fault</span>':''):'<span class="mut">—</span>'}</td><td><button class="btn sm" data-act="tr" data-id="${esc(r.id)}">Transfer</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">No assets match.</td></tr>'}</tbody></table></div></div>`;
+ <td>${r.pre?fmt(r.pre.d)+(r.pre.fault?' <span class="pill p-bad">fault</span>':''):'<span class="mut">—</span>'}</td><td><button class="btn sm" data-act="tr" data-id="${esc(r.id)}">Transfer</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">No assets match.</td></tr>'}</tbody></table></div></div>
+ ${decs.length?`<div class="card"><h2>Decommissioned <span class="mut">${decs.length}</span></h2><div class="tw"><table><thead><tr><th>Asset</th><th>Site</th><th>Category</th><th>When</th><th>Reason</th><th></th></tr></thead><tbody>
+ ${decs.map(a=>{const d=L.dec[a.id];return `<tr><td><div class="id">${esc(a.id)}</div><div class="mut">${esc(a.type)} · ${esc(a.make)}</div></td><td class="mut">${esc(a.site)}</td><td class="mut">${esc(a.cat)}</td><td class="mut">${d&&d.d?fmt(d.d):'Per register'}</td><td class="mut">${d&&d.n?esc(d.n):'—'}</td><td><button class="btn sm" data-act="react" data-id="${esc(a.id)}">Reactivate</button></td></tr>`}).join('')}</tbody></table></div></div>`:''}`;
 }
 function vMaint(list){
  const get={def:['pct',-1],id:r=>r.id,pct:r=>r.st==='chk'||r.st==='none'?-1:r.pct==null?-1:r.pct,rem:r=>r.rem==null?9e9:r.rem,left:r=>r.left==null?9e9:r.left,site:r=>r.site};
@@ -1185,7 +1193,7 @@ function drawer(id){
  const fl=L.faults.filter(f=>f.a===id).sort((a,b)=>b.d.localeCompare(a.d));
  const m=r.basis==='meter',nrep=hist.filter(h=>h.k==='R').length;
  $('#pn').innerHTML=`<button class="btn x" data-act="close">Close</button>
- <h2>${esc(r.id)} · ${esc(r.type)}</h2><div class="mut">${esc(r.make)} ${esc(r.desc||'')} · ${esc(r.rego||'')} · ${esc(r.site)}</div>
+ <h2>${esc(r.id)} · ${esc(r.type)}${r.rental?` <span class="pill p-acc">${r.term==='long'?'Long-term hire':'Short-term hire'}</span>`:''}</h2><div class="mut">${esc(r.make)} ${esc(r.desc||'')} · ${esc(r.rego||'')} · ${esc(r.site)}${r.rental&&r.hireEnd?' · hire ends '+fmt(r.hireEnd):''}</div>
  <div style="margin:10px 0">${stPill(r)} ${r.open?`<span class="pill p-bad">${r.open} open fault${r.open>1?'s':''}</span>`:''}</div>
  <h3>Next service</h3>
  <div class="grid2 kv"><div><div class="k">Current reading</div><div class="v mono">${r.cur!=null?fmtN(r.cur)+' '+r.u:'—'}</div><div class="mut">${r.curD?fmt(r.curD)+' · ':''}${esc(r.curS||'')}</div></div>
@@ -1201,6 +1209,9 @@ function drawer(id){
  <form class="f" id="sf" data-id="${esc(id)}"><div class="grid2"><input id="sd" type="date" value="${TODAY}" required><input id="sr" type="number" min="0" placeholder="Reading at service${r.cur!=null?' (now '+fmtN(r.cur)+')':''}" ${r.u==='date'?'disabled':''}></div><input id="sn" placeholder="Notes, e.g. 500 hr service, WesTrac"><button class="btn solid" type="submit">Record service</button></form>
  <h3>Maintenance requirements · ${esc(r.req.t)}</h3><ul class="req">${r.req.items.map(i=>'<li>'+esc(i)+'</li>').join('')}</ul>
  <h3>Site and transfers</h3>${trBlock(r)}
+ <h3>Decommission</h3>
+ <div class="mut">Remove this asset from the board and schedule — kept in the register and reversible from the Assets tab.</div>
+ <div style="margin-top:8px"><button class="btn" data-act="decom" data-id="${esc(r.id)}">Decommission this asset</button></div>
  <h3>Manuals and parts</h3>${manBlock(r)}
  <h3>Faults</h3>
  ${regFault(r)?`<div class="flt"><div><b>Register defect</b><div class="mut">${esc(r.defects)}</div></div><button class="btn sm" data-act="clrreg" data-id="${esc(id)}">Resolve</button></div>`:''}
@@ -1252,6 +1263,36 @@ function trOpen(id){
   <label>Comment<textarea id="trn" rows="2" placeholder="Reason, hire or project reference"></textarea></label>
   <label>Recorded by<input id="trb" value="${esc(L.by||'')}" placeholder="Optional"></label>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Transfer</button></div>
+ </form>`;
+ $('#md').classList.add('on');
+}
+function decOpen(id){
+ const r=rows.find(x=>x.id===id);if(!r)return;
+ $('#mp').innerHTML=`<button class="btn sm x" data-act="mclose">Close</button><h2>Decommission ${esc(r.id)}</h2><div class="mut">${esc(r.type)} · ${esc(r.make)}</div>
+ <p class="mut" style="margin:8px 0 4px">It drops off the board, the service schedule and reports. Reactivate it anytime from the Assets tab.</p>
+ <form class="f" id="decf" data-id="${esc(r.id)}">
+  <label>Date<input type="date" id="dec_d" value="${TODAY}" max="${TODAY}"></label>
+  <label>Reason<textarea id="dec_n" rows="2" placeholder="e.g. sold, off-hire returned, written off"></textarea></label>
+  <label>Recorded by<input id="dec_by" value="${esc(L.by||'')}" placeholder="Optional"></label>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Decommission</button></div>
+ </form>`;
+ $('#md').classList.add('on');
+}
+function assetOpen(){
+ const cats=['Heavy Vehicles','Light Vehicles','Stationary Equipment','Welder','Classified Equipment','Batch Plant'];
+ const sites=allSites();
+ $('#mp').innerHTML=`<button class="btn sm x" data-act="mclose">Close</button><h2>Add asset</h2><div class="mut">Adds to the register and the board. Use for owned plant or short- or long-term hire.</div>
+ <form class="f" id="asf" style="margin-top:12px">
+  <div class="grid2"><label>Asset number<input id="as_id" required maxlength="20" placeholder="e.g. EX21 or HIRE-01"></label><label>Type<input id="as_type" required maxlength="40" placeholder="e.g. Excavator"></label></div>
+  <div class="grid2"><label>Category<select id="as_cat">${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><label>Make / model<input id="as_make" maxlength="60" placeholder="e.g. CAT 320"></label></div>
+  <label>Description<input id="as_desc" maxlength="80" placeholder="Optional"></label>
+  <div class="grid2"><label>Site<select id="as_site">${sites.map(s=>`<option>${esc(s)}</option>`).join('')}</select></label><label>Rego / plant no<input id="as_rego" maxlength="20" placeholder="Optional"></label></div>
+  <div class="grid2"><label>Meter basis<select id="as_u"><option value="hr">Engine hours</option><option value="km">Kilometres</option><option value="date">Date only</option></select></label><label>Current reading<input id="as_cur" type="number" min="0" step="any" placeholder="Optional"></label></div>
+  <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="as_rent" style="width:auto"> Rental / hired asset</label>
+  <div id="as_rentbox" hidden><div class="grid2"><label>Hire term<select id="as_term"><option value="short">Short term</option><option value="long">Long term</option></select></label><label>Hire end (optional)<input type="date" id="as_hend"></label></div></div>
+  <label>Recorded by<input id="as_by" value="${esc(L.by||'')}" placeholder="Optional"></label>
+  <div class="mut" id="as_msg"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="mclose">Cancel</button><button class="btn solid">Add asset</button></div>
  </form>`;
  $('#md').classList.add('on');
 }
@@ -1567,6 +1608,9 @@ document.addEventListener('click',e=>{
  else if(a==='upimport')doUploadImport(id)
  else if(a==='upconfirm')upConfirm(id)
  else if(a==='projnew')projOpen()
+ else if(a==='assetnew')assetOpen()
+ else if(a==='decom')decOpen(id)
+ else if(a==='react'){const x=A0.find(y=>y.id===id);const reg=x&&(x.step==='Decommissioned'||x.status==='Decommissioned');if(reg)L.dec[id]={active:1};else delete L.dec[id];act('Asset reactivated',id,'');save();build();render(true)}
  else if(a==='upall')doUploadAll()
  else if(a==='updrop'){S.upq=S.upq.filter(x=>x.id!==id);render(true)}
  else if(a==='amend')amendOpen(t.dataset.src,t.dataset.id)
@@ -1615,6 +1659,7 @@ document.addEventListener('change',e=>{
  else if(t.id==='rcat'){S.rcat=t.value;render(true)}
  else if(t.id==='rq'){S.rq=t.value.trim();render(true)}
  else if(t.dataset&&t.dataset.act==='impsel'){const it=S.upq.find(x=>x.id===t.dataset.id);if(it&&it.rows&&it.rows[+t.dataset.row]){it.rows[+t.dataset.row].asset=t.value;render(true)}}
+ else if(t.id==='as_rent'){const b=$('#as_rentbox');if(b)b.hidden=!t.checked}
  else if(t.id==='bk_act'){const m=$('#bk_movef');if(m)m.hidden=t.value!=='move'}
  else if(t.id==='bk_d'||t.id==='bk_tr'){bkArr()}
 });
@@ -1635,7 +1680,15 @@ document.addEventListener('submit',e=>{
   if(av!==''||ov!==''){la=+av;lo=+ov;if(!(la<=-9&&la>=-45&&lo>=112&&lo<=155)){m.textContent='If you enter coordinates they must be in Australia (lat -45 to -9, long 112 to 155) — or leave both blank';return}}
   const lab=(no+' '+nm).trim();if(allSites().some(x=>x.toLowerCase()===lab.toLowerCase())){m.textContent='That project is already on the board';return}
   L.proj.push({i:Date.now(),no,name:nm,lat:la,lng:lo,by,t:Date.now()});if(by)L.by=by;save();build();mClose();render(true)}
- else if(f.id==='ff'){const id=f.dataset.id;L.faults.push({i:Date.now(),by:L.by||'',a:id,t:$('#ft').value.trim(),src:$('#fsrc').value,sev:$('#fsev').value,d:TODAY,closed:null});save();refresh(id)}
+ else if(f.id==='decf'){const id=f.dataset.id,by=$('#dec_by').value.trim();L.dec[id]={d:$('#dec_d').value||TODAY,n:$('#dec_n').value.trim(),by};if(by)L.by=by;act('Asset decommissioned',id,$('#dec_n').value.trim());closeDr();save();mClose();build();render(true)}
+ else if(f.id==='asf'){const id=$('#as_id').value.trim().toUpperCase(),msg=$('#as_msg');
+  if(!id){msg.textContent='Enter an asset number';return}
+  if(A0.some(a=>a.id.toUpperCase()===id)){msg.textContent='That asset number is already in the register';return}
+  const type=$('#as_type').value.trim();if(!type){msg.textContent='Enter an asset type';return}
+  const u=$('#as_u').value,cv=$('#as_cur').value.trim(),rent=$('#as_rent').checked,term=$('#as_term')?$('#as_term').value:'short',by=$('#as_by').value.trim();
+  const curN=u!=='date'&&cv!==''?+cv:null;
+  L.add.push({i:Date.now(),id,type,cat:$('#as_cat').value,make:$('#as_make').value.trim(),site:$('#as_site').value||'Bayswater Office',status:'Serviceable',step:'Active',desc:$('#as_desc').value.trim(),rego:$('#as_rego').value.trim(),defects:'',next:'',u,cur:curN,lr:null,ld:null,meter:curN!=null?curN.toLocaleString('en-AU')+' '+u:'',rental:rent,term:rent?term:'',hireEnd:rent?($('#as_hend').value||''):''});
+  if(by)L.by=by;act('Asset added',id,type+(rent?' · '+(term==='long'?'long-term hire':'short-term hire'):''));save();build();mClose();render(true)}
  else if(f.id==='rf'){const id=f.dataset.id;L.rd.push({i:Date.now(),by:L.by||'',a:id,v:+$('#rv').value,d:parseD($('#rd').value)||TODAY,src:'Entered in board'});save();refresh(id)}
  else if(f.id==='sf'){const id=f.dataset.id,rv=$('#sr').value;L.done.push({i:Date.now(),by:L.by||'',a:id,d:$('#sd').value,r:rv===''?null:+rv,n:$('#sn').value.trim()});
   if(rv!=='')L.rd.push({i:Date.now()+1,a:id,v:+rv,d:$('#sd').value,src:'Service record'});save();refresh(id)}
