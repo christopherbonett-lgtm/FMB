@@ -531,10 +531,12 @@ function classify(name,text){
  if(!asset)for(const a of A0){const rg=a.rego&&String(a.rego).toUpperCase();if(rg&&rg.length>=5&&hay.includes(rg)){asset=a.id;break}}
  const suggest=assetSuggest(hay,asset);
  let type='Document';
- if(/PRE-?\s?START/.test(hay))type='Pre-start';
- else if(/\b(SERVICE|INVOICE|REPAIR|WORK ?ORDER|INSPECTION)\b/.test(hay))type='Service record';
- else if(/\b(ODO|ODOMETER|HOURS?|HRS|READING|KMS?)\b/.test(hay))type='Reading';
- let val='';const m=hay.match(/(\d[\d,]{1,8})\s*(HRS?|KMS?)\b/);if(m)val=m[1].replace(/,/g,'');
+ if(/PRE-?\s?START|INSPECTION\s*CHECK\s*-?\s*LIST|DAILY\s*(CHECK|INSPECTION)|(MOBILE\s*PLANT|LIGHT\s*VEHICLE)[\s\S]{0,30}INSPECTION|PLANT[\s\S]{0,20}CHECK\s*-?\s*LIST/.test(hay))type='Pre-start';
+ else if(/\b(SERVICE|INVOICE|REPAIR|WORK ?ORDER)\b/.test(hay))type='Service record';
+ else if(/\b(ODO|ODOMETER|HOURS?|HRS|READING|KMS?|INSPECTION)\b/.test(hay))type='Reading';
+ let val='';let m=hay.match(/(?:HOURS?|ODO\w*|READING)\b[^0-9\n]{0,10}(\d[\d,]{1,8}(?:\.\d+)?)/);
+ if(!m)m=hay.match(/(?<![A-Z0-9])(\d[\d,]{1,8}(?:\.\d+)?)\s*(HRS?|KMS?)\b/);
+ if(m)val=m[1].replace(/,/g,'');
  let d='';const dm=((text||'')+' '+(name||'')).match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
  if(dm){let day=dm[1],mo=dm[2],yr=dm[3];if(yr.length===2)yr='20'+yr;if(+mo>=1&&+mo<=12&&+day>=1&&+day<=31)d=yr+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0')}
  return {asset,type,val,d,suggest}
@@ -556,7 +558,7 @@ function upAdd(files){
 const uF=(id,sfx)=>document.getElementById(id+sfx);
 function upFlags(a,type,val){const f=[];
  if(type!=='Document'&&!a)f.push('No asset detected — which asset is this for?');
- if(type==='Reading'&&(val===''||val==null))f.push('No meter reading value found');
+ if((type==='Reading'||type==='Pre-start')&&(val===''||val==null))f.push('No hours/odometer reading found — enter it so the reading is imported');
  return f}
 function upClarify(itemId){
  const item=S.upq.find(x=>x.id===itemId);if(!item)return;
