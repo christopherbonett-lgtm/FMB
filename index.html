@@ -351,7 +351,8 @@ const REQ={
  'Light Vehicles':{m:6,t:'10,000 km service',items:['Engine oil and filter','Brake, tyre and suspension check','Fluids, belts and battery','Lights, wipers, seatbelts','Safety kit: fire extinguisher, first aid, triangles']},
  'Stationary Equipment':{m:6,t:'250 hr / 6-monthly service and test & tag',items:['Oil, fuel and air filters','Cooling system and battery check','Electrical test and tag','Load / calibration check (batch plants: Austweigh)','Guards, leads and earthing']},
  'Welder':{m:6,t:'250 hr / 6-monthly service and test & tag',items:['Leads, earth clamp and connections','Electrical test and tag','Fan, filters and enclosure clean']},
- 'Classified Equipment':{m:12,t:'Annual inspection / certification',items:['Statutory inspection','Safe working load check','Certification current']}
+ 'Classified Equipment':{m:12,t:'Annual inspection / certification',items:['Statutory inspection','Safe working load check','Certification current']},
+ 'Batch Plant':{m:12,t:'Annual service and calibration (Austweigh)',items:['Austweigh load-cell calibration and certification','Mixer, conveyor and screw auger inspection','Cement silo, filters and aeration check','Electrical test and tag','Guards, leads and earthing']}
 };
 const NOTFAULT=/^\s*(new (asset )?purchase|insurance|ref:)/i;
 const regFault=a=>!!(a.defects&&a.defects.trim()&&!NOTFAULT.test(a.defects)&&!L.clr[a.id]);
@@ -372,7 +373,7 @@ function build(){projSites();siteSel();
   let cur=a.cur,curD=null,curS=a.cur!=null?'Register':'';
   if(rds.length){const x=rds[rds.length-1];cur=x.v;curD=x.d;curS=x.src}
   if(a.u!=='date'&&lastR!=null&&ls&&ls.done&&(cur==null||ls.r>cur)){cur=ls.r;curD=ls.d;curS='Service record'}
-  const req=REQ[a.cat]||REQ['Stationary Equipment'];
+  const req=REQ[a.type]||REQ[a.cat]||REQ['Stationary Equipment'];
   Object.assign(r,{sv,ls,lastR,cur,curD,curS,req,iv:ivOf(a)});
   if(a.u!=='date'&&cur!=null&&lastR!=null){
    r.basis='meter';r.due=lastR+r.iv;r.rem=r.due-cur;
