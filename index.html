@@ -21,7 +21,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 /* sidebar */
 .side{position:sticky;top:0;height:100vh;height:100dvh;background:linear-gradient(180deg,var(--side1),var(--side2));color:var(--side-ink);display:flex;flex-direction:column;padding:18px 12px 14px max(14px,env(safe-area-inset-left,0px));z-index:15}
 .brand{display:block;color:#fff;padding:2px 0 18px}
-.brand .lg{background:#fff;border-radius:14px;padding:12px 10px;display:grid;place-items:center}.brand img{width:92px;height:auto;display:block}
+.brand .lg{background:#000;border-radius:14px;padding:12px 10px;display:grid;place-items:center}.brand img{width:92px;height:auto;display:block}
 .brand small{display:block;margin-top:10px;text-align:center;font-weight:600;font-size:11px;color:var(--side-ink);letter-spacing:.14em;text-transform:uppercase}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav a{display:flex;align-items:center;gap:12px;color:var(--side-ink);text-decoration:none;padding:10px 12px;border-radius:10px;font-weight:500}
@@ -603,7 +603,7 @@ async function doUpload(itemId,confirmed){
 }
 async function doUploadAll(){for(const item of S.upq.slice()){if(item.status==='ready')await doUpload(item.id)}}
 function upSection(id){const u=allUp().filter(x=>x.a===id).sort((a,b)=>b.i-a.i);if(!u.length)return'';
- return '<h3>Uploaded documents</h3><div>'+u.map(x=>`<div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(x.type)}</b> · ${fmt(x.d)}${x.by?' · '+esc(x.by):''}<div>${esc(x.name)} <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(x.url)}" download="${esc(x.name)}">Download</a></div></div>`).join('')+'</div>';
+ return '<h3>Uploaded documents</h3><div>'+u.map(x=>`<div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(x.type)}</b> · ${fmt(x.d)}${x.by?' · '+esc(x.by):''}${upExText(x)?' · '+esc(upExText(x)):''}<div>${esc(x.name)} <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">View</a> <a class="btn sm solid" href="${esc(x.url)}" download="${esc(x.name)}">Download</a></div></div>`).join('')+'</div>';
 }
 function upItemCard(p){
  const assetOpts=sel=>A0.map(a=>`<option value="${esc(a.id)}" ${sel===a.id?'selected':''}>${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('');
@@ -622,6 +622,7 @@ function upItemCard(p){
    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-act="updrop" data-id="${p.id}">Remove</button><button class="btn solid">Save and file</button></div>
   </form></div></div>`;
 }
+function upExText(u){const c=u&&u.exc;if(!c)return u&&u.ex?'text read':'';const b=[];if(c.asset)b.push('asset '+c.asset);if(c.type&&c.type!=='Document')b.push(c.type);if(c.val)b.push('meter '+c.val);if(c.d)b.push('dated '+c.d);return b.length?'extracted: '+b.join(', '):(u.ex?'text read':'')}
 function upExCell(u){
  if(!u.ex&&!u.exc)return '<span class="mut">—</span>';
  const c=u.exc||{},bits=[];
@@ -825,7 +826,7 @@ function actList(){
  L.rd.forEach(r=>{if(valid(r.i)&&r.src!=='Service record')add(r.i,r.src==='Imported'?'Reading imported':'Reading entered',r.a,r.by,fmtN(r.v)+' (dated '+fmt(r.d)+')','','rd',r.i)});
  L.done.forEach(r=>{if(valid(r.i))add(r.i,'Service recorded',r.a,r.by,fmt(r.d)+(r.r!=null?' · '+fmtN(r.r):'')+(r.n?' · '+r.n:''),'','done',r.i)});
  L.tr.forEach(r=>{if(valid(r.i))add(r.i,'Asset transferred',r.a,r.by,(r.from||'?')+' to '+(r.to||'?')+(r.n?' · '+r.n:''),'','tr',r.i)});
- allUp().forEach(u=>{if(valid(u.i))add(u.i,'Document uploaded',u.a,u.by,(u.type||'Document')+(u.name?' · '+u.name:''),'','up',u.i)});
+ allUp().forEach(u=>{if(valid(u.i))add(u.i,'Document uploaded',u.a,u.by,(u.type||'Document')+(u.name?' · '+u.name:'')+(upExText(u)?' · '+upExText(u):''),'','up',u.i)});
  L.proj.forEach(pr=>{const pt=pr.t||pr.i;if(valid(pt))add(pt,'Project added',((pr.no||'')+' '+(pr.name||'')).trim(),pr.by,'','','proj',pr.i)});
  L.log.forEach(g=>add(g.t,g.k,g.a,g.by,g.x,'','log',g.i));
  const logged=new Set(L.log.filter(g=>g.r).map(g=>g.r));
