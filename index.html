@@ -494,6 +494,9 @@ function vUtil(){
  const cat={};Object.values(M.aset).forEach(r=>{if(inP(r[0])&&okU(r[1])){const c=cat[r[6]]=cat[r[6]]||{av:0,d:0};c.av+=r[2]}});
  Object.values(M.adj).forEach(x=>{if(inP(x.m)&&x.m<=regEnd(M.unit[x.p])&&okU(x.p)){const u=M.aset[x.m+'|'+x.p];if(u){const c=cat[u[6]];if(c)c.d+=x.d}}});
  const cr=Object.entries(cat).filter(([k,c])=>c.av).sort((a,b)=>b[1].d/b[1].av-a[1].d/a[1].av);
+ const avA={};Object.values(M.aset).forEach(r=>{if(inP(r[0])&&okU(r[1]))avA[r[1]]=(avA[r[1]]||0)+r[2]});
+ const pj={};Object.values(M.adj).forEach(x=>{if(inP(x.m)&&okU(x.p)){const j=pj[x.j]=pj[x.j]||{d:0,v:0,as:{}};j.d+=x.d;j.v+=x.v;const a=j.as[x.p]=j.as[x.p]||{d:0,v:0};a.d+=x.d;a.v+=x.v}});
+ const pjr=Object.entries(pj).filter(([k,j])=>j.d).sort((a,b)=>b[1].d-a[1].d);
  const fmtV=n=>'$'+Math.round(n).toLocaleString('en-AU');
  const trs=L.tr.slice().sort((a,b)=>b.d.localeCompare(a.d)||b.i-a.i);
  const mvBy={};mv.forEach(x=>{const k=x.t.i;mvBy[k]=(mvBy[k]||0)+x.n});
@@ -508,6 +511,12 @@ function vUtil(){
  <div class="two"><div class="card"><h2>Utilisation by month <span class="mut">days charged / days available</span></h2><div class="pad"><div class="cols">${mm.map(x=>{const h=x.v?x.a/x.v:0;return `<div title="${mLab(x.m)}: ${Math.round(x.a)} days charged${x.v?' of '+x.v+' available':' (board transfers only, no register)'}"><span>${x.v?Math.round(h*100)+'%':Math.round(x.a)+'d'}</span><i style="height:${x.v?h*100:Math.min(100,x.a/Math.max(1,mm[0].a)*20)}%${x.v?'':';opacity:.45'}"></i><span>${mLab(x.m)}</span></div>`}).join('')}</div></div></div>
  <div class="card"><h2>Utilisation by category</h2><div class="pad"><div class="bars">${cr.map(([k,c])=>`<div class="br"><span class="lb">${esc(k)}</span><span class="tr"><i style="width:${Math.min(100,c.d/c.av*100)}%;background:var(--ok)"></i></span><b>${Math.round(c.d/c.av*100)}%</b></div>`).join('')||'<span class="mut">No register months in this period.</span>'}</div></div></div></div>
  <div class="card" style="margin-bottom:16px"><h2>Plant days by job <span class="mut">after transfers</span></h2><div class="tw"><table><thead><tr><th>Job</th><th>Site</th><th>Register days</th><th>Transfer change</th><th>Days now</th><th>Hire value now</th></tr></thead><tbody>${jr.map(([k,j])=>{const df=j.a-j.b;const J=UT.jobs[k];return `<tr><td>${esc(jobName(k))}</td><td class="mut">${esc(J&&J[1]!==k?J[1]:'')}</td><td>${Math.round(j.b)}</td><td style="color:${df>0?'var(--ok)':df<0?'var(--bad)':'inherit'}">${df>0?'+':''}${Math.round(df)||'–'}</td><td><b>${Math.round(j.a)}</b></td><td>${fmtV(j.v)}</td></tr>`}).join('')||'<tr><td colspan="6" class="mut">No plant days in this period.</td></tr>'}</tbody></table></div></div>
+ <div class="card" style="margin-bottom:16px"><h2>Utilisation by project <span class="mut">expand a project to drill into its plant</span></h2><div class="pad">
+ ${pjr.map(([k,j])=>`<details class="dsec" style="border:1px solid rgba(128,128,128,.25);border-radius:10px;margin-bottom:8px;padding:8px 12px"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;font-weight:600">${esc(jobName(k))} <span class="mut" style="font-weight:400">${Math.round(j.d)} days \u00b7 ${fmtV(j.v)} \u00b7 ${Object.keys(j.as).length} asset${Object.keys(j.as).length===1?'':'s'}</span></summary>
+  <div class="tw" style="margin-top:8px"><table><thead><tr><th>Asset</th><th>Type</th><th>Fleet</th><th>Days charged</th><th>Hire value</th><th>Utilisation</th></tr></thead><tbody>
+  ${Object.entries(j.as).sort((a,b)=>b[1].d-a[1].d).map(([p,a])=>{const u=M.unit[p],A=A0.find(x=>x.id===p),av=avA[p]||0,up=av?Math.round(a.d/av*100)+'%':'\u2013';return `<tr><td class="id">${esc(p)}</td><td class="mut">${esc(A?A.type:(u&&u[8])||'')}</td><td class="mut">${esc(u?u[7]||'':'')}</td><td>${Math.round(a.d)}</td><td>${fmtV(a.v)}</td><td>${up}</td></tr>`}).join('')}
+  </tbody></table></div></details>`).join('')||'<span class="mut">No plant days in this period.</span>'}
+ </div></div>
  <div class="card"><h2>Transfers applied <span class="mut">days counted on the new job from the transfer date, until the asset's next transfer or today</span></h2><div class="tw"><table><thead><tr><th>Transfer date</th><th>Asset</th><th>From</th><th>To</th><th>Days moved${per==='all'?'':' in period'}</th><th>By</th><th>Register</th></tr></thead><tbody>${trs.map(t=>{const u=M.unit[t.a];const r=rows.find(x=>x.id===t.a);return `<tr><td>${fmt(t.d)}</td><td class="id">${esc(t.a)}<div class="mut">${esc(u?u[8]:(r&&r.desc)||'')}</div></td><td>${esc(t.from||'')}</td><td>${esc(t.to||'')}</td><td>${Math.round(mvBy[t.i]||0)}</td><td>${t.by?esc(t.by):'<span class="mut">Not recorded</span>'}</td><td class="mut">${u?'On register':'Not on allocation register: days counted, no hire rate'}</td></tr>`}).join('')||'<tr><td colspan="7" class="mut">No transfers recorded yet. Transfers made from an asset on the Assets page appear here and update every figure on this page.</td></tr>'}</tbody></table></div></div>`;
 }
 
@@ -823,14 +832,14 @@ function vAssets(list){
  const l=sorted(l0,'as',get);
  const chips=[['','All'],['over','Overdue'],['soon','Due soon'],['ok','On track'],['chk','Check reading'],['none','No record'],['flt','Open faults']];
  const decs=A0.filter(a=>decOf(a)).sort((a,b)=>a.id.localeCompare(b.id,'en',{numeric:true}));
- return `<div class="card"><h2>Assets <span class="mut">${l.length} of ${rows.length}</span><span class="sp"><button class="btn sm solid" data-act="assetnew">+ Add asset</button><select id="fcat" aria-label="Category"><option value="">All categories</option>${cats.map(c=>`<option ${S.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></span></h2>
+ return `<div class="card"><h2>Assets <span class="mut">${l.length} of ${rows.length}</span><span class="sp"><button class="btn sm solid" data-act="assetnew">+ Add asset</button><button class="btn sm" data-act="toggledec">${S.showDec?'Hide':'View'} decommissioned${decs.length?' ('+decs.length+')':''}</button><select id="fcat" aria-label="Category"><option value="">All categories</option>${cats.map(c=>`<option ${S.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></span></h2>
  <div class="chips">${chips.map(c=>`<button class="chip ${S.af===c[0]?'on':''}" data-act="af" data-f="${c[0]}">${c[1]}</button>`).join('')}</div>
  <div class="tw"><table><thead>${head('as',[['id','Asset'],['site','Site'],['cat','Category'],['cur','Reading'],['st','Service'],['open','Faults'],['pre','Last prestart'],['','']],get)}</thead><tbody>
  ${l.map(r=>`<tr tabindex="0" data-act="open" data-id="${esc(r.id)}" class="${S.sel===r.id?'rowsel':''}"><td><div class="id">${esc(r.id)}${r.rental?` <span class="pill p-acc">${r.term==='long'?'Long-term hire':'Short-term hire'}</span>`:''}</div><div class="mut">${esc(r.type)} · ${esc(r.make)}${r.rego?' · '+esc(r.rego):''}</div></td><td>${esc(r.site)}${r.trs.length?`<div class="mut">Transferred ${fmt(r.trs[r.trs.length-1].d)}</div>`:''}</td><td class="mut">${esc(r.cat)}</td>
  <td class="mono">${r.cur!=null?fmtN(r.cur)+' '+r.u:'—'}</td><td>${stPill(r)}</td><td>${r.open?`<span class="pill p-bad">${r.open} open</span>`:'<span class="mut">None</span>'}</td>
  <td>${r.pre?fmt(r.pre.d)+(r.pre.fault?' <span class="pill p-bad">fault</span>':''):'<span class="mut">—</span>'}</td><td><button class="btn sm" data-act="tr" data-id="${esc(r.id)}">Transfer</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">No assets match.</td></tr>'}</tbody></table></div></div>
- ${decs.length?`<div class="card"><h2>Decommissioned <span class="mut">${decs.length}</span></h2><div class="tw"><table><thead><tr><th>Asset</th><th>Site</th><th>Category</th><th>When</th><th>Reason</th><th></th></tr></thead><tbody>
- ${decs.map(a=>{const d=L.dec[a.id];return `<tr><td><div class="id">${esc(a.id)}</div><div class="mut">${esc(a.type)} · ${esc(a.make)}</div></td><td class="mut">${esc(a.site)}</td><td class="mut">${esc(a.cat)}</td><td class="mut">${d&&d.d?fmt(d.d):'Per register'}</td><td class="mut">${d&&d.n?esc(d.n):'—'}</td><td><button class="btn sm" data-act="react" data-id="${esc(a.id)}">Reactivate</button></td></tr>`}).join('')}</tbody></table></div></div>`:''}`;
+ ${S.showDec?`<div class="card"><h2>Decommissioned <span class="mut">${decs.length}</span></h2>${decs.length?`<div class="tw"><table><thead><tr><th>Asset</th><th>Site</th><th>Category</th><th>When</th><th>Reason</th><th></th></tr></thead><tbody>
+ ${decs.map(a=>{const d=L.dec[a.id];return `<tr><td><div class="id">${esc(a.id)}</div><div class="mut">${esc(a.type)} · ${esc(a.make)}</div></td><td class="mut">${esc(a.site)}</td><td class="mut">${esc(a.cat)}</td><td class="mut">${d&&d.d?fmt(d.d):'Per register'}</td><td class="mut">${d&&d.n?esc(d.n):'—'}</td><td><button class="btn sm" data-act="react" data-id="${esc(a.id)}">Reactivate</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="pad mut">No decommissioned assets.</div>'}</div>`:''}`;
 }
 function vMaint(list){
  const get={def:['pct',-1],id:r=>r.id,pct:r=>r.st==='chk'||r.st==='none'?-1:r.pct==null?-1:r.pct,rem:r=>r.rem==null?9e9:r.rem,left:r=>r.left==null?9e9:r.left,site:r=>r.site};
@@ -1609,6 +1618,7 @@ document.addEventListener('click',e=>{
  else if(a==='upconfirm')upConfirm(id)
  else if(a==='projnew')projOpen()
  else if(a==='assetnew')assetOpen()
+ else if(a==='toggledec'){S.showDec=!S.showDec;render(true)}
  else if(a==='decom')decOpen(id)
  else if(a==='react'){const x=A0.find(y=>y.id===id);const reg=x&&(x.step==='Decommissioned'||x.status==='Decommissioned');if(reg)L.dec[id]={active:1};else delete L.dec[id];act('Asset reactivated',id,'');save();build();render(true)}
  else if(a==='upall')doUploadAll()
