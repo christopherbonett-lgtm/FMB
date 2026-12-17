@@ -422,7 +422,7 @@ const orgCell=w=>`<b>${esc(w.o)}</b><div class="mut">${esc(w.od)}</div>`;
 const dlPill=w=>w.dl?` <span class="pill p-acc" title="${esc(w.dl.n)}">Delayed${w.dl.nd?' to '+fmt(w.dl.nd):''}</span>`:'';
 const coBtn=w=>`<button class="btn sm" data-act="co" data-k="${esc(w.k)}">Close out</button>`;
 /* ---- global filters ---- */
-const S={upq:[],mp:'all',mk:{'Service record':1,'Repair record':1,'Fault report':1},mv:[160,20,1440,1096],rp:'fy',rf:'',rt:'',rg:'site',mt:'sheets',ms:'loader',cm:TODAY.slice(0,7),cv:'month',day:'',msite:'Kalgoorlie Office',xa:'',tp:'Service record',ts:'',q:'',site:'',wf:'',mf:'',af:'',cat:'',sel:'',sort:{},rsk:0,rsf:'',rsg:'cat'};
+const S={upq:[],mp:'all',mk:{'Service record':1,'Repair record':1,'Fault report':1},mv:[160,20,1440,1096],rp:'fy',rf:'',rt:'',rg:'site',mt:'sheets',ms:'loader',cm:TODAY.slice(0,7),cv:'month',day:'',msite:'Kalgoorlie Office',xa:'',tp:'Service record',ts:'',q:'',site:'',wf:'',mf:'',af:'',cat:'',sel:'',sort:{},rsk:0,rsf:'',rsg:'cat',rsc:'d6w',rcat:'',rq:''};
 const base=(noSite)=>{const q=S.q.toLowerCase();return rows.filter(r=>(noSite||!S.site||r.site===S.site)&&(!q||[r.id,r.rego,r.make,r.type,r.desc,r.site,r.ls?r.ls.v:''].join(' ').toLowerCase().includes(q)))};
 const stPill=r=>({over:r.basis==='meter'?`<span class="pill p-bad">Overdue ${fmtN(-r.rem)} ${r.u}</span>`:`<span class="pill p-bad">Overdue ${-r.left}d</span>`,
  soon:r.basis==='meter'?`<span class="pill p-warn">Due in ${fmtN(r.rem)} ${r.u}</span>`:`<span class="pill p-warn">Due in ${r.left}d</span>`,
@@ -511,7 +511,16 @@ function allUp(){const m={};[...SEEDUP,...L.up].forEach(u=>{if(u&&u.i!=null)m[St
 let PDFJS=null;
 function loadPdfjs(){if(PDFJS)return PDFJS;PDFJS=new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}res(window.pdfjsLib||null)};sc.onerror=()=>res(null);document.head.appendChild(sc)});return PDFJS}
 async function pdfText(file){try{const lib=await loadPdfjs();if(!lib)return'';const data=await file.arrayBuffer();const pdf=await lib.getDocument({data}).promise;let t='';const n=Math.min(pdf.numPages,30);for(let i=1;i<=n;i++){const pg=await pdf.getPage(i);const c=await pg.getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}return t}catch(e){return''}}
-async function fileText(file){const n=(file.name||'').toLowerCase();if(file.type==='application/pdf'||n.endsWith('.pdf'))return await pdfText(file);if(/^text\//.test(file.type)||/\.(txt|csv|json|md|log|tsv)$/.test(n)){try{return await file.text()}catch(e){return''}}return''}
+let TESS=null;
+function loadTesseract(){if(TESS)return TESS;TESS=new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.0/tesseract.min.js';sc.onload=()=>res(window.Tesseract||null);sc.onerror=()=>res(null);document.head.appendChild(sc)});return TESS}
+async function ocrBlob(img,onp){try{const T=await loadTesseract();if(!T)return'';const r=await T.recognize(img,'eng',onp?{logger:m=>{if(m.status==='recognizing text')onp(m.progress)}}:undefined);return (r&&r.data&&r.data.text)||''}catch(e){return''}}
+async function pdfOcr(file,onp){try{const lib=await loadPdfjs();if(!lib)return'';const data=await file.arrayBuffer();const pdf=await lib.getDocument({data}).promise;let t='';const n=Math.min(pdf.numPages,5);for(let i=1;i<=n;i++){const pg=await pdf.getPage(i);const vp=pg.getViewport({scale:2});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;t+=' '+await ocrBlob(cv,onp?(fr=>onp((i-1+fr)/n)):null)}return t.trim()}catch(e){return''}}
+const isImgFile=f=>/^image\//.test(f.type||'')||/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name||'');
+async function fileText(file,onp){const n=(file.name||'').toLowerCase(),ty=file.type||'';
+ if(ty==='application/pdf'||n.endsWith('.pdf')){let t=await pdfText(file);if(t.replace(/\s/g,'').length<40){const o=await pdfOcr(file,onp);if(o)t=(t+' '+o).trim()}return t}
+ if(isImgFile(file))return await ocrBlob(file,onp);
+ if(/^text\//.test(ty)||/\.(txt|csv|json|md|log|tsv)$/.test(n)){try{return await file.text()}catch(e){return''}}
+ return''}
 function classify(name,text){
  const hay=((name||'')+' '+(text||'')).toUpperCase();
  let asset='';
@@ -534,7 +543,11 @@ function upAdd(files){
   S.upq.push({id:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),file,name:file.name,mime:file.type||'application/octet-stream',size:file.size,status:'analysing',text:'',cls:{asset:'',type:'Document',val:'',d:''}});
  });
  render(true);
- (async()=>{for(const item of S.upq){if(item.status!=='analysing')continue;const text=await fileText(item.file);item.text=text;item.cls=classify(item.name,text);if(item.status==='analysing')item.status='ready';if(location.hash==='#uploads')render(true)}})();
+ (async()=>{for(const item of S.upq){if(item.status!=='analysing')continue;
+   const scan=isImgFile(item.file)||/pdf/i.test(item.mime||'');
+   if(scan){item.prog='Reading document…';if(location.hash==='#uploads')render(true)}
+   const text=await fileText(item.file,scan?(fr=>{item.prog='Recognising text… '+Math.round(fr*100)+'%'}):null);
+   item.text=text;item.cls=classify(item.name,text);item.prog='';if(item.status==='analysing')item.status='ready';if(location.hash==='#uploads')render(true)}})();
 }
 const uF=(id,sfx)=>document.getElementById(id+sfx);
 function upFlags(a,type,val){const f=[];
@@ -588,7 +601,7 @@ function upSection(id){const u=allUp().filter(x=>x.a===id).sort((a,b)=>b.i-a.i);
 }
 function upItemCard(p){
  const assetOpts=sel=>A0.map(a=>`<option value="${esc(a.id)}" ${sel===a.id?'selected':''}>${esc(a.id)}${a.rego?' · '+esc(a.rego):''}</option>`).join('');
- if(p.status==='analysing')return `<div class="card" style="margin-bottom:12px"><div class="pad"><b>${esc(p.name)}</b> <span class="mut">${(p.size/1024).toFixed(0)} KB · analysing…</span></div></div>`;
+ if(p.status==='analysing')return `<div class="card" style="margin-bottom:12px"><div class="pad"><b>${esc(p.name)}</b> <span class="mut">${(p.size/1024).toFixed(0)} KB · ${esc(p.prog||'analysing…')}</span></div></div>`;
  return `<div class="card" style="margin-bottom:12px"><div class="pad">
   <div class="mut" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(p.name)}</b> · ${(p.size/1024).toFixed(0)} KB${p.text?' · document analysed':(p.mime.indexOf('image')===0?' · image':'')}</div>
    ${(()=>{const f=upFlags(p.cls.asset,p.cls.type,p.cls.val||'');return f.length?`<div style="background:#fde8e8;border:1px solid var(--bad,#c3161c);color:#8a1013;border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:12.5px">⚠ Couldn't read this cleanly — check before filing: ${esc(f.join('; '))}</div>`:''})()}
@@ -1269,40 +1282,70 @@ function rsStateAt(a,evs,base,d){
  if(kind==='ok')return{cls:rsYard(site)?'idle':'onsite',site,moved};
  return{cls:kind,site,moved};
 }
+const RS_SCALES={
+ d6w:{unit:'day',n:42,dw:40,lbl:'Days \u00b7 6 weeks'},
+ w13:{unit:'week',n:13,dw:58,lbl:'Weeks \u00b7 3 months'},
+ w26:{unit:'week',n:26,dw:46,lbl:'Weeks \u00b7 6 months'},
+ m6:{unit:'month',n:6,dw:98,lbl:'Months \u00b7 6 months'},
+ m12:{unit:'month',n:12,dw:66,lbl:'Months \u00b7 12 months'}
+};
+const rsWeekStart=d=>{const dt=new Date(U(d));const k=(dt.getUTCDay()+6)%7;return addD(d,-k)};
+const rsMonthStart=d=>d.slice(0,8)+'01';
+function rsAddMonths(d,n){const dt=new Date(U(d));let y=dt.getUTCFullYear(),m=dt.getUTCMonth()+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+String(m+1).padStart(2,'0')+'-01'}
+const rsMonthEnd=d=>addD(rsAddMonths(rsMonthStart(d),1),-1);
+const rsMon=d=>new Date(U(d)).toLocaleDateString('en-AU',{month:'short',timeZone:'UTC'});
+function rsCols(sc,rsk){const cols=[];
+ if(sc.unit==='day'){const s0=addD(TODAY,-14+rsk*7);for(let i=0;i<sc.n;i++){const d=addD(s0,i);cols.push({s:d,e:d})}}
+ else if(sc.unit==='week'){const s0=rsWeekStart(addD(TODAY,-28+rsk*7));for(let i=0;i<sc.n;i++){const s=addD(s0,i*7);cols.push({s,e:addD(s,6)})}}
+ else{const s0=rsAddMonths(rsMonthStart(TODAY),-1+rsk);for(let i=0;i<sc.n;i++){const s=rsAddMonths(s0,i);cols.push({s,e:rsMonthEnd(s)})}}
+ return cols}
+function rsPeriodState(a,evs,base,s,e){
+ if(s===e)return rsStateAt(a,evs,base,s);
+ const cnt={},sct={};let moved=false,dest=null,d=s,g=0;
+ while(d<=e&&g++<400){const st=rsStateAt(a,evs,base,d);cnt[st.cls]=(cnt[st.cls]||0)+1;if(st.cls==='onsite'||st.cls==='idle')sct[st.site]=(sct[st.site]||0)+1;if(st.moved)moved=true;if(st.cls==='transit')dest=st.dest;d=addD(d,1)}
+ let cls='idle',b=-1;for(const k in cnt)if(cnt[k]>b){b=cnt[k];cls=k}
+ let site='',sb=-1;for(const k in sct)if(sct[k]>sb){sb=sct[k];site=k}
+ return{cls,site,dest,moved}}
 function vRoster(){
- const N=42,start=addD(TODAY,-14+(S.rsk||0)*7);
- const days=[];for(let i=0;i<N;i++)days.push(addD(start,i));
- const dow=d=>new Date(U(d)).getUTCDay();
- let list=A0.map(a=>({a,trs:rsTrs(a.id),evs:rsEvents(a),base:rsBaseKind(a)}));
- if(S.rsf)list=list.filter(o=>o.a.site===S.rsf||days.some(d=>rsSiteOn(o.a,o.trs,d)===S.rsf));
+ const sc=RS_SCALES[S.rsc]||RS_SCALES.d6w,cols=rsCols(sc,S.rsk||0),N=cols.length;
+ const catCounts={};A0.forEach(a=>{const g=rsCatN(a.cat||'Other');catCounts[g]=(catCounts[g]||0)+1});
+ let list=A0.filter(a=>!S.rcat||rsCatN(a.cat||'Other')===S.rcat);
+ if(S.rq){const q=S.rq.toUpperCase();list=list.filter(a=>((a.id||'')+' '+(a.type||'')+' '+(a.make||'')+' '+(a.rego||'')).toUpperCase().includes(q))}
+ list=list.map(a=>({a,trs:rsTrs(a.id),evs:rsEvents(a),base:rsBaseKind(a)}));
+ if(S.rsf)list=list.filter(o=>o.a.site===S.rsf||cols.some(c=>rsSiteOn(o.a,o.trs,c.s)===S.rsf));
  const groups={};list.forEach(o=>{const g=S.rsg==='flat'?'All equipment':rsCatN(o.a.cat||'Other');(groups[g]=groups[g]||[]).push(o)});
  const gnames=Object.keys(groups).sort((x,y)=>{const ix=RS_CATORD.indexOf(x),iy=RS_CATORD.indexOf(y);return(ix<0?99:ix)-(iy<0?99:iy)||x.localeCompare(y)});
- const sitesShown=new Set();list.forEach(o=>days.forEach(d=>{const st=rsStateAt(o.a,o.evs,o.base,d);if(st.cls==='onsite')sitesShown.add(st.site)}));
- const hd=days.map(d=>{const dd=new Date(U(d)),day=dd.getUTCDate(),we=dow(d)===0||dow(d)===6,td=d===TODAY,fm=day===1||d===start;
-   return `<div class="rs-d${we?' we':''}${td?' td':''}" title="${fmt(d)}">${fm?`<span class="rs-mo">${dd.toLocaleDateString('en-AU',{month:'short',timeZone:'UTC'})}</span>`:''}<b>${day}</b></div>`}).join('');
+ const sitesShown=new Set();list.forEach(o=>cols.forEach(c=>{const st=rsPeriodState(o.a,o.evs,o.base,c.s,c.e);if(st.cls==='onsite')sitesShown.add(st.site)}));
+ const hd=cols.map((c,idx)=>{const dt=new Date(U(c.s)),td=TODAY>=c.s&&TODAY<=c.e,we=sc.unit==='day'&&(dt.getUTCDay()===0||dt.getUTCDay()===6);
+   let top='',big='';
+   if(sc.unit==='day'){big=dt.getUTCDate();if(big===1||idx===0)top=rsMon(c.s)}
+   else if(sc.unit==='week'){big=dt.getUTCDate();if(idx===0||dt.getUTCDate()<=7)top=rsMon(c.s)}
+   else{big=rsMon(c.s);if(idx===0||dt.getUTCMonth()===0)top=String(dt.getUTCFullYear())}
+   return `<div class="rs-d${we?' we':''}${td?' td':''}" title="${fmt(c.s)}${c.s!==c.e?' \u2013 '+fmt(c.e):''}">${top?`<span class="rs-mo">${top}</span>`:''}<b>${big}</b></div>`}).join('');
  const cellFor=(st,aid,d)=>{const b=`data-act="rsday" data-id="${esc(aid)}" data-d="${d}"`;
-   if(st.cls==='idle')return `<div class="rs-c rs-idle${st.moved?' rs-mv':''}" ${b} title="Idle · ${esc(st.site)} · ${fmt(d)} — click to book">${esc(rsShort(st.site))}</div>`;
-   if(st.cls==='repair')return `<div class="rs-c rs-repair" ${b} title="In repair · ${fmt(d)} — click to book">Repair</div>`;
-   if(st.cls==='service')return `<div class="rs-c rs-service" ${b} title="Servicing · ${fmt(d)} — click to book">Service</div>`;
-   if(st.cls==='transit')return `<div class="rs-c rs-transit" ${b} title="In transit to ${esc(st.dest)} · ${fmt(d)}">→ ${esc(rsShort(st.dest))}</div>`;
-   if(st.cls==='new')return `<div class="rs-c rs-newc" ${b} title="New / awaiting allocation · ${fmt(d)} — click to book">New</div>`;
-   if(st.cls==='disposal')return `<div class="rs-c rs-disp" ${b} title="Disposal / decommissioned · ${fmt(d)}">${esc(rsShort(st.site))}</div>`;
-   return `<div class="rs-c rs-on${st.moved?' rs-mv':''}" ${b} style="--h:${rsHue(st.site)}" title="${esc(st.site)} · ${fmt(d)}${st.moved?' · moved here':''} — click to book">${esc(rsShort(st.site))}</div>`;
+   if(st.cls==='idle')return `<div class="rs-c rs-idle${st.moved?' rs-mv':''}" ${b} title="Idle \u00b7 ${esc(st.site)} \u00b7 ${fmt(d)} \u2014 click to book">${esc(rsShort(st.site))}</div>`;
+   if(st.cls==='repair')return `<div class="rs-c rs-repair" ${b} title="In repair \u00b7 ${fmt(d)} \u2014 click to book">Repair</div>`;
+   if(st.cls==='service')return `<div class="rs-c rs-service" ${b} title="Servicing \u00b7 ${fmt(d)} \u2014 click to book">Service</div>`;
+   if(st.cls==='transit')return `<div class="rs-c rs-transit" ${b} title="In transit to ${esc(st.dest)} \u00b7 ${fmt(d)}">\u2192 ${esc(rsShort(st.dest))}</div>`;
+   if(st.cls==='new')return `<div class="rs-c rs-newc" ${b} title="New / awaiting allocation \u00b7 ${fmt(d)} \u2014 click to book">New</div>`;
+   if(st.cls==='disposal')return `<div class="rs-c rs-disp" ${b} title="Disposal / decommissioned \u00b7 ${fmt(d)}">${esc(rsShort(st.site))}</div>`;
+   return `<div class="rs-c rs-on${st.moved?' rs-mv':''}" ${b} style="--h:${rsHue(st.site)}" title="${esc(st.site)} \u00b7 ${fmt(d)}${st.moved?' \u00b7 moved here':''} \u2014 click to book">${esc(rsShort(st.site))}</div>`;
  };
  const summary=items=>{const c={onsite:0,idle:0,transit:0,repair:0,service:0,new:0,disposal:0};items.forEach(o=>{const k=rsStateAt(o.a,o.evs,o.base,TODAY).cls;c[k]=(c[k]||0)+1});
    const p=[];if(c.onsite)p.push(c.onsite+' on site');if(c.idle)p.push(c.idle+' idle');if(c.transit)p.push(c.transit+' in transit');if(c.repair)p.push(c.repair+' in repair');if(c.service)p.push(c.service+' servicing');if(c.new)p.push(c.new+' new');if(c.disposal)p.push(c.disposal+' disposal');
-   return p.join(' · ')||'—'};
- const rowHtml=o=>{const a=o.a;
-   const cells=days.map(d=>cellFor(rsStateAt(a,o.evs,o.base,d),a.id,d)).join('');
+   return p.join(' \u00b7 ')||'\u2014'};
+ const rowHtml=o=>{const a=o.a;const cells=cols.map(c=>cellFor(rsPeriodState(a,o.evs,o.base,c.s,c.e),a.id,c.s)).join('');
    return `<div class="rs-row"><div class="rs-lc">`+
      `<div class="rs-cc rs-idc"><button class="rs-id" data-act="open" data-id="${esc(a.id)}">${esc(a.id)}</button></div>`+
      `<div class="rs-cc rs-typc">${esc(a.type||'')}</div>`+
-     `<div class="rs-cc rs-makc"><span>${esc(a.make||'')}</span><button class="rs-tr" data-act="tr" data-id="${esc(a.id)}" title="Record a transfer for ${esc(a.id)}">⇄</button></div>`+
+     `<div class="rs-cc rs-makc"><span>${esc(a.make||'')}</span><button class="rs-tr" data-act="tr" data-id="${esc(a.id)}" title="Record a transfer for ${esc(a.id)}">\u21c4</button></div>`+
      `</div><div class="rs-track" style="--n:${N}">${cells}</div></div>`};
  const body=gnames.map(g=>{const items=groups[g].slice().sort((x,y)=>x.a.id.localeCompare(y.a.id));
    return `<div class="rs-grp"><div class="rs-lc rs-gl">${esc(g)} <span class="rs-gc">${items.length}</span></div><div class="rs-track rs-gsum" style="--n:${N}">Today: ${summary(items)}</div></div>`+items.map(rowHtml).join('')}).join('');
  const leg=[['on','On site (colour = site)'],['idle','Idle / at yard'],['transit','In transit'],['repair','In repair'],['service','Servicing'],['newc','New / awaiting'],['disp','Disposal']].map(([c,l])=>`<span class="rs-lg"><i class="rs-sw rs-${c}"></i>${l}</span>`).join('');
  const siteOpts=['<option value="">All sites</option>'].concat([...sitesShown].sort().map(s=>`<option ${S.rsf===s?'selected':''} value="${esc(s)}">${esc(rsShort(s))}</option>`)).join('');
+ const scOpts=Object.keys(RS_SCALES).map(k=>`<option ${S.rsc===k?'selected':''} value="${k}">${RS_SCALES[k].lbl}</option>`).join('');
+ const catOpts=['<option value="">All categories</option>'].concat(Object.keys(catCounts).sort((x,y)=>{const ix=RS_CATORD.indexOf(x),iy=RS_CATORD.indexOf(y);return(ix<0?99:ix)-(iy<0?99:iy)||x.localeCompare(y)}).map(c=>`<option ${S.rcat===c?'selected':''} value="${esc(c)}">${esc(c)} (${catCounts[c]})</option>`)).join('');
  return `<style>
   .rs-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
   .rs-wrap{background:var(--card,#fff);border:1px solid var(--line,#e4e7ec);border-radius:10px;overflow:auto;max-height:calc(100vh - 215px)}
@@ -1345,23 +1388,27 @@ function vRoster(){
   .rs-sw.rs-on{background:hsl(215 72% 85%)}.rs-sw.rs-idle{background:repeating-linear-gradient(135deg,#f1f2f4 0 3px,#e8eaed 3px 6px);border:1px solid #d0d5dd}
   .rs-sw.rs-repair{background:repeating-linear-gradient(135deg,#e5e7eb 0 3px,#d5d8de 3px 6px)}.rs-sw.rs-newc{background:#dbeafe}.rs-sw.rs-disp{background:#e5e7eb}
   .rs-sw.rs-transit{background:#e0e7ff}.rs-sw.rs-service{background:repeating-linear-gradient(135deg,#fef3c7 0 3px,#fde68a 3px 6px)}
- </style>
- <div class="card"><h2>Equipment Roster <span class="mut">who's where, day by day — built live from allocations and board transfers</span></h2>
+ </style>`+`
+ <div class="card"><h2>Equipment Roster <span class="mut">who's where \u2014 by day, week or month, live from allocations and transfers</span></h2>
   <div class="pad">
    <div class="rs-bar">
-    <div class="range"><button class="btn sm" data-act="rsk" data-d="-1">‹ Earlier</button><button class="btn sm" data-act="rsk" data-d="0">Today</button><button class="btn sm" data-act="rsk" data-d="1">Later ›</button></div>
+    <div class="range"><button class="btn sm" data-act="rsk" data-d="-1">\u2039 Earlier</button><button class="btn sm" data-act="rsk" data-d="0">Today</button><button class="btn sm" data-act="rsk" data-d="1">Later \u203a</button></div>
+    <label class="mut">View <select id="rsc">${scOpts}</select></label>
+    <label class="mut">Category <select id="rcat">${catOpts}</select></label>
     <label class="mut">Site <select id="rsf">${siteOpts}</select></label>
+    <input id="rq" class="ctl" placeholder="Search asset, rego, make\u2026" value="${esc(S.rq||'')}" style="min-width:170px">
     <label class="mut">Group <select id="rsg"><option value="cat" ${S.rsg==='cat'?'selected':''}>By category</option><option value="flat" ${S.rsg==='flat'?'selected':''}>All together</option></select></label>
-    <span class="mut">${fmt(start)} – ${fmt(days[N-1])} · ${list.length} assets</span>
+    <span class="mut">${fmt(cols[0].s)} \u2013 ${fmt(cols[N-1].e)} \u00b7 ${list.length} assets</span>
    </div>
-   <div class="rs-wrap"><div class="rs-g">
+   <div class="rs-wrap"><div class="rs-g" style="--rsdw:${sc.dw}px">
     <div class="rs-row rs-hd"><div class="rs-lc"><div class="rs-cc rs-idc">Asset</div><div class="rs-cc rs-typc">Type</div><div class="rs-cc rs-makc">Make</div></div><div class="rs-days" style="--n:${N}">${hd}</div></div>
     ${body||'<div class="rs-row"><div class="rs-lc"><div class="rs-cc rs-idc">No assets</div></div><div class="rs-track" style="--n:'+N+'"></div></div>'}
    </div></div>
    <div class="rs-leg">${leg}</div>
-   <p class="mut" style="margin:10px 0 0">Enter a transfer once (with ⇄, or on an asset) and it updates the board, Plant Utilisation and this roster together — no double entry.</p>
+   <p class="mut" style="margin:10px 0 0">Click any cell to book a move, idle, service or repair. Entered once, it updates the board, Plant Utilisation and this roster together \u2014 no double entry.</p>
   </div></div>`;
 }
+
 function bkArr(){const d=$('#bk_d')?$('#bk_d').value:'',t=+($('#bk_tr')?$('#bk_tr').value:0)||0,e=$('#bk_arr');if(e)e.textContent=d?'Arrives '+fmt(addD(d,t)):''}
 function bkOpen(aid,d){
  const a=A0.find(x=>x.id===aid);if(!a)return;const trs=rsTrs(aid),cur=rsSiteOn(a,trs,d);
@@ -1481,6 +1528,9 @@ document.addEventListener('change',e=>{
  else if(t.id==='rpt'){S.rt=t.value;render(true)}
  else if(t.id==='rsf'){S.rsf=t.value;render(true)}
  else if(t.id==='rsg'){S.rsg=t.value;render(true)}
+ else if(t.id==='rsc'){S.rsc=t.value;S.rsk=0;render(true)}
+ else if(t.id==='rcat'){S.rcat=t.value;render(true)}
+ else if(t.id==='rq'){S.rq=t.value.trim();render(true)}
  else if(t.id==='bk_act'){const m=$('#bk_movef');if(m)m.hidden=t.value!=='move'}
  else if(t.id==='bk_d'||t.id==='bk_tr'){bkArr()}
 });
