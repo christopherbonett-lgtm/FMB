@@ -575,6 +575,20 @@ function parseInspection(rows){return rows.map(r=>{
  const type=/service|invoice|repair/.test(doc)?'Service record':'Pre-start';
  return {rawA:String(rawA||''),asset,suggest:asset?[]:assetSuggest(' '+n+' '),val:firstNum(rd),d:parseAu(dt),type,note:String(note||'').slice(0,200),by:String(by||'')};
 }).filter(r=>r.rawA||r.val)}
+/* Sends a file to /api/upload. Files up to 3 MB go in one request; larger files go in 3 MB
+   parts and are joined server-side, so no request exceeds Vercel's request-body limit.
+   Returns {status,url}; url is '' if the upload failed. */
+async function upFile(item,onMsg){
+ const f=item.file,CH=3*1024*1024;
+ const b64of=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(blob)});
+ const post=body=>fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({passcode:pass()},body))});
+ if(!f||f.size<=CH){const r=await post({name:item.name,mime:item.mime,dataB64:await b64of(f)});return {status:r.status,url:r.ok?((await r.json()).url||''):''}}
+ const n=Math.ceil(f.size/CH),parts=[];
+ for(let k=0;k<n;k++){if(onMsg)onMsg('Uploading part '+(k+1)+' of '+n+'…');
+  const r=await post({op:'blob',dataB64:await b64of(f.slice(k*CH,(k+1)*CH))});if(!r.ok)return {status:r.status,url:''};parts.push((await r.json()).sha)}
+ if(onMsg)onMsg('Saving…');
+ const r=await post({op:'commit',name:item.name,mime:item.mime,size:f.size,parts});
+ return {status:r.status,url:r.ok?((await r.json()).url||''):''}}
 async function doUploadImport(itemId){
  const item=S.upq.find(x=>x.id===itemId);if(!item||!item.multi||item.status==='saving')return;const msg=uF(item.id,'_msg');
  const ready=(item.rows||[]).filter(r=>r.asset&&r.val!==''&&r.val!=null);
@@ -582,10 +596,9 @@ async function doUploadImport(itemId){
  if(!pass()){if(msg)msg.textContent='Enter the save passcode to import.';askPass();return}
  item.status='saving';if(msg)msg.textContent='Importing…';
  try{let url='';
-  try{const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(item.file)});
-   const r=await fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({passcode:pass(),name:item.name,mime:item.mime,dataB64:b64})});
-   if(r.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
-   if(r.ok)url=(await r.json()).url}catch(e){}
+  try{const up=await upFile(item,t=>{if(msg)msg.textContent=t});
+   if(up.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
+   url=up.url||''}catch(e){}
   const i0=Date.now(),by0=(ready.find(r=>r.by)||{}).by||L.by||'';
   const seen=new Set(L.rd.filter(x=>x.d).map(x=>x.a+'|'+(+String(x.v).replace(/,/g,''))+'|'+x.d));
   let imp=0,dup=0;
@@ -650,10 +663,9 @@ async function doUpload(itemId,confirmed){
  if(!pass()){if(msg)msg.textContent='Enter the save passcode to file this.';askPass();return}
  item.status='saving';if(msg)msg.textContent='Uploading…';
  try{
-  const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(item.file)});
-  const r=await fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({passcode:pass(),name:item.name,mime:item.mime,dataB64:b64})});
-  if(r.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
-  if(!r.ok)throw 0;const out=await r.json();const url=out.url;const i=Date.now();if(by)L.by=by;
+  const up=await upFile(item,t=>{if(msg)msg.textContent=t});
+  if(up.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
+  if(!up.url)throw 0;const url=up.url;const i=Date.now();if(by)L.by=by;
   L.up.push({i,a,type,name:item.name,mime:item.mime,size:item.size,url,d,by,note,val:val||'',ex:(item.text||'').replace(/\s+/g,' ').trim().slice(0,1500),exc:item.cls0||null});
   if(type==='Reading'&&val!==''&&a)L.rd.push({i:i+1,a,v:+val,d,by,src:'Upload'});
   if(type==='Service record'&&a){L.done.push({i:i+2,a,d,r:val!==''?+val:null,n:'From upload: '+item.name+(note?' — '+note:''),by});if(val!=='')L.rd.push({i:i+3,a,v:+val,d,by,src:'Service record'})}
