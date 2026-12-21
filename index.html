@@ -336,11 +336,12 @@ function softRefresh(){if(typing()){LATER=true;return}LATER=false;build();render
 document.addEventListener('focusout',()=>{if(LATER)setTimeout(()=>{if(LATER&&!typing())softRefresh()},300)});
 /* Polling: skipped while the tab is hidden (refreshes the moment it is shown again), and sends the
    last version tag so an unchanged board gets an empty 304 instead of the whole state. */
-async function pollOnce(){if(SAVING||unsaved()||document.hidden)return;try{const r=await fetch('/api/data',{cache:'no-store',headers:ETAG?{'If-None-Match':ETAG}:{}});if(r.status===304)return;const o=await r.json();ETAG=r.headers.get('ETag')||'';let ch=false;const nR={};for(const p in o){const j=JSON.stringify(o[p]);nR[p]=j;if(R[p]!==j)ch=true}for(const p in R)if(!(p in o))ch=true;if(ch){R=nR;fromR();localCopy();softRefresh()}}catch(e){}}
+async function pollOnce(){if(SAVING||unsaved()||document.hidden)return;try{const r=await fetch('/api/data',{cache:'no-store',headers:ETAG?{'If-None-Match':ETAG}:{}});if(r.status===304||!r.ok)return;const o=await r.json();ETAG=r.headers.get('ETag')||'';let ch=false;const nR={};for(const p in o){const j=JSON.stringify(o[p]);nR[p]=j;if(R[p]!==j)ch=true}for(const p in R)if(!(p in o))ch=true;if(ch){R=nR;fromR();localCopy();softRefresh()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&POLL)pollOnce()});
 async function dbInit(){
  setSy('conn');
- try{const rr=await fetch('/api/data',{cache:'no-store'});const o=await rr.json();ETAG=rr.headers.get('ETag')||'';R={};for(const p in o)R[p]=JSON.stringify(o[p]);fromR();localCopy();setSy(pass()?'live':'view');softRefresh()}
+ try{let rr=null;for(let k=0;k<3;k++){rr=await fetch('/api/data',{cache:'no-store'});if(rr.ok)break;await new Promise(z=>setTimeout(z,1000*(k+1)))}
+  const o=rr.ok?await rr.json():{};ETAG=rr.ok?(rr.headers.get('ETag')||''):'';R={};for(const p in o)R[p]=JSON.stringify(o[p]);fromR();localCopy();setSy(pass()?'live':'view');softRefresh()}
  catch(e){setSy('err','Could not reach shared storage')}
  if(POLL)clearInterval(POLL);POLL=setInterval(pollOnce,4000);
  const sp=document.getElementById('sync');if(sp)sp.addEventListener('click',()=>{if(pass()){if(confirm('Stop recording as a saver on this device? You can re-enter the passcode anytime.')){setPass('');setSy('view')}}else askPass()})

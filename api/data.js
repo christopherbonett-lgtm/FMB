@@ -3,12 +3,19 @@
 // POST -> { passcode, changes: { "collection/id": value | null } } upserts/deletes rows. Writes need the passcode.
 // Storage: one row per entry in table public.fmb_state (key text primary key, val jsonb).
 // Env: SUPABASE_URL, SUPABASE_ANON_KEY, SITE_PASSCODE.
+//
+// Cheap polling: every write also stamps a random revision (row "_meta/rev") in the SAME upsert
+// request, so the revision changes exactly when data changes. A poll reads only that one row and,
+// if the board already has that revision, answers 304 without reading or sending the state.
+// If no revision exists yet, the version tag falls back to a hash of the full state.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const URL = process.env.SUPABASE_URL || '';
 const KEY = process.env.SUPABASE_ANON_KEY || '';
 const TABLE = 'fmb_state';
+export const REV = '_meta/rev';
+const isMeta = k => String(k).startsWith('_meta/');
 
 function configured() { return !!(URL && KEY); }
 function base() { return URL.replace(/\/+$/, '') + '/rest/v1/' + TABLE; }
@@ -20,21 +27,29 @@ function hdrs(extra) {
   }, extra || {});
 }
 
-async function readAll() {
+// All board rows (internal _meta rows excluded).
+export async function readAll() {
   const r = await fetch(base() + '?select=key,val', { headers: hdrs(), cache: 'no-store' });
   if (!r.ok) throw new Error('read ' + r.status);
   const rows = await r.json();
   const out = {};
-  for (const row of rows) out[row.key] = row.val;
+  for (const row of rows) if (!isMeta(row.key)) out[row.key] = row.val;
   return out;
 }
 
-async function upsert(rows) {
-  // rows: [{key, val}]  — merge on the primary key
+async function readRev() {
+  const r = await fetch(base() + '?key=eq.' + encodeURIComponent(REV) + '&select=val', { headers: hdrs(), cache: 'no-store' });
+  if (!r.ok) throw new Error('rev ' + r.status);
+  const rows = await r.json();
+  return rows.length && rows[0].val && rows[0].val.r ? String(rows[0].val.r) : '';
+}
+
+// Upserts rows and a new revision in ONE request (one SQL statement, so both commit or neither).
+export async function upsert(rows) {
   const r = await fetch(base() + '?on_conflict=key', {
     method: 'POST',
     headers: hdrs({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
-    body: JSON.stringify(rows)
+    body: JSON.stringify(rows.concat([{ key: REV, val: { r: randomUUID(), t: Date.now() } }]))
   });
   if (!r.ok) throw new Error('upsert ' + r.status + ' ' + (await r.text()).slice(0, 200));
 }
@@ -56,18 +71,29 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     if (!configured()) return res.status(200).json({});
     try {
-      // The board polls every few seconds. Tag each version of the state so an unchanged
-      // poll gets an empty 304 instead of the whole state again.
-      const body = JSON.stringify(await readAll());
-      const tag = '"' + createHash('sha1').update(body).digest('base64url') + '"';
-      res.setHeader('ETag', tag);
       const seen = String(req.headers['if-none-match'] || '').replace(/^W\//, '');
-      if (seen && seen === tag) { res.statusCode = 304; return res.end(); }
+      const rev = await readRev();
+      let tag = rev ? '"r-' + rev + '"' : '';
+      if (tag) {
+        res.setHeader('ETag', tag);
+        if (seen === tag) { res.statusCode = 304; return res.end(); }  // unchanged: state not read
+      }
+      // Read the state after the revision, so the data sent is at least as new as its tag.
+      const body = JSON.stringify(await readAll());
+      if (!tag) {
+        tag = '"' + createHash('sha1').update(body).digest('base64url') + '"';
+        res.setHeader('ETag', tag);
+        if (seen === tag) { res.statusCode = 304; return res.end(); }
+      }
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       return res.end(body);
+    } catch (e) {
+      // Storage briefly unreachable: no body, so the board keeps what it is showing.
+      res.statusCode = 503;
+      res.setHeader('Retry-After', '2');
+      return res.end();
     }
-    catch (e) { return res.status(200).json({}); }
   }
 
   if (req.method === 'POST') {
@@ -83,12 +109,16 @@ export default async function handler(req, res) {
     const changes = (body && body.changes) || {};
     const up = [], del = [];
     for (const k of Object.keys(changes)) {
+      if (isMeta(k)) continue;
       if (changes[k] === null) del.push(k);
       else up.push({ key: k, val: changes[k] });
     }
+    if (!up.length && !del.length) return res.status(200).json({ ok: true, count: 0 });
     try {
-      if (up.length) await upsert(up);
+      // Deletes first, then the upsert that carries the new revision, so the revision only
+      // changes once everything in this save is stored.
       if (del.length) await remove(del);
+      await upsert(up);
       return res.status(200).json({ ok: true, count: Object.keys(changes).length });
     } catch (e) {
       return res.status(500).json({ error: 'write_failed', detail: String(e.message || e).slice(0, 200) });
