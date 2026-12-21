@@ -21,3 +21,6 @@
 2026-12-17T13:53:37 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=cd /home/claude/fmb && git add -A && printf '%s swept: index.html — brand badg
 2026-12-17T14:42:00 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=cd /home/claude/fmb && git add -A && printf '%s swept: index.html classify — i
 2026-12-17T15:06:02 gate=outward PASS-receipt verb=git -c push.negotiate=true push cmd=cd /home/claude/fmb && git add -A && printf '%s swept: index.html uploads — sp
+2026-12-21T00:21:50 gate=outward PASS-receipt verb=git push cmd=git commit -m "superstack: nightly gate-run bookkeeping (no board change)Nightly
+2026-12-21T10:06:14 gate=outward BOUNCE verb=git push cmd=git fetch origin main 2>&1 && git merge origin/main 2>&1 && git add .superstack/
+2026-12-21T10:07:06 gate=outward PASS-receipt verb=git push cmd=git add .superstack/ && git diff --cached --name-only && echo "=== confirm index
