@@ -291,7 +291,7 @@ try{const r=localStorage.getItem(KEY);if(r)L=Object.assign(L,JSON.parse(r))}catc
 /* ---- shared store: one document per entry, so other people's changes merge and never overwrite each other ---- */
 const COLS=['faults','rd','done','tr','wo','pre','clr','iv','log','proj','up','bk','add','dec'],LISTS=['faults','rd','done','tr','log','proj','up','bk','add'];
 const hid=x=>{x=String(x);let a=5381,b=52711;for(let i=0;i<x.length;i++){const c=x.charCodeAt(i);a=((a*33)^c)>>>0;b=((b*31)+c)>>>0}return a.toString(36)+'-'+b.toString(36)+'-'+x.length.toString(36)};
-let R={},SAVING=false,REDIRTY=false,POLL=null;const PASSKEY='fmb-pass';
+let R={},SAVING=false,REDIRTY=false,POLL=null,ETAG='';const PASSKEY='fmb-pass';
 function items(){const m={};LISTS.forEach(c=>L[c].forEach(x=>m[c+'/'+x.i]=x));
  Object.entries(L.wo).forEach(([k,c])=>m['wo/'+hid(k)]=Object.assign({},c,{k}));
  Object.entries(L.pre).forEach(([a,c])=>m['pre/'+hid(a)]=Object.assign({},c,{a}));
@@ -334,10 +334,13 @@ const typing=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|
 let LATER=false;
 function softRefresh(){if(typing()){LATER=true;return}LATER=false;build();render(true);if(S.sel&&$('#dr').classList.contains('on'))drawer(S.sel)}
 document.addEventListener('focusout',()=>{if(LATER)setTimeout(()=>{if(LATER&&!typing())softRefresh()},300)});
-async function pollOnce(){if(SAVING||unsaved())return;try{const o=await(await fetch('/api/data',{cache:'no-store'})).json();let ch=false;const nR={};for(const p in o){const j=JSON.stringify(o[p]);nR[p]=j;if(R[p]!==j)ch=true}for(const p in R)if(!(p in o))ch=true;if(ch){R=nR;fromR();localCopy();softRefresh()}}catch(e){}}
+/* Polling: skipped while the tab is hidden (refreshes the moment it is shown again), and sends the
+   last version tag so an unchanged board gets an empty 304 instead of the whole state. */
+async function pollOnce(){if(SAVING||unsaved()||document.hidden)return;try{const r=await fetch('/api/data',{cache:'no-store',headers:ETAG?{'If-None-Match':ETAG}:{}});if(r.status===304)return;const o=await r.json();ETAG=r.headers.get('ETag')||'';let ch=false;const nR={};for(const p in o){const j=JSON.stringify(o[p]);nR[p]=j;if(R[p]!==j)ch=true}for(const p in R)if(!(p in o))ch=true;if(ch){R=nR;fromR();localCopy();softRefresh()}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&POLL)pollOnce()});
 async function dbInit(){
  setSy('conn');
- try{const o=await(await fetch('/api/data',{cache:'no-store'})).json();R={};for(const p in o)R[p]=JSON.stringify(o[p]);fromR();localCopy();setSy(pass()?'live':'view');softRefresh()}
+ try{const rr=await fetch('/api/data',{cache:'no-store'});const o=await rr.json();ETAG=rr.headers.get('ETag')||'';R={};for(const p in o)R[p]=JSON.stringify(o[p]);fromR();localCopy();setSy(pass()?'live':'view');softRefresh()}
  catch(e){setSy('err','Could not reach shared storage')}
  if(POLL)clearInterval(POLL);POLL=setInterval(pollOnce,4000);
  const sp=document.getElementById('sync');if(sp)sp.addEventListener('click',()=>{if(pass()){if(confirm('Stop recording as a saver on this device? You can re-enter the passcode anytime.')){setPass('');setSy('view')}}else askPass()})
@@ -578,7 +581,56 @@ function parseInspection(rows){return rows.map(r=>{
 /* Sends a file to /api/upload. Files up to 3 MB go in one request; larger files go in 3 MB
    parts and are joined server-side, so no request exceeds Vercel's request-body limit.
    Returns {status,url}; url is '' if the upload failed. */
+/* ---- Large photos and scanned PDFs become a smaller JPEG before upload ----
+   Images and PDFs over 3 MB are redrawn as one JPEG (PDF pages stacked top to bottom), aiming
+   for under 1.5 MB. The original is kept if conversion fails, the PDF is too long to stack
+   legibly, or the JPEG would not be smaller. Text read from the original when it was added
+   stays on the record. */
+const SHRINK_OVER=3*1024*1024,SHRINK_TARGET=1.5*1024*1024;
+const fmtMB=b=>(b/1048576).toFixed(1)+' MB';
+const jpegBlob=(cv,q)=>new Promise(r=>cv.toBlob(b=>r(b),'image/jpeg',q));
+async function smallestJpeg(src,w,h,minW){
+ let W=w,H=h,best=null;
+ for(let round=0;round<6;round++){
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.drawImage(src,0,0,W,H);
+  for(const q of [0.82,0.72,0.62,0.52]){const b=await jpegBlob(cv,q);if(!b)continue;if(!best||b.size<best.size)best=b;if(b.size<=SHRINK_TARGET){cv.width=cv.height=0;return best}}
+  cv.width=cv.height=0;const nW=Math.round(W*0.8);if(nW<minW)break;H=Math.round(H*nW/W);W=nW}
+ return best}
+async function shrinkFile(file,name,mime,onMsg){
+ const base=String(name||'file').replace(/\.[^.]+$/,'')||'file';
+ const isPdf=/pdf/i.test(mime||'')||/\.pdf$/i.test(name||'');
+ const isImg=!isPdf&&(/^image\//i.test(mime||'')||/\.(jpe?g|png|webp|bmp|gif|heic|heif|tiff?)$/i.test(name||''));
+ if(!isPdf&&!isImg)return null;
+ let blob=null,pages=0;
+ if(isImg){
+  let img=null;try{img=await createImageBitmap(file)}catch(e){img=await new Promise(res=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);res(im)};im.onerror=()=>{URL.revokeObjectURL(u);res(null)};im.src=u})}
+  if(!img)return null;const w=img.width||img.naturalWidth,h=img.height||img.naturalHeight;if(!w||!h)return null;
+  const k=Math.min(1,2400/Math.max(w,h));blob=await smallestJpeg(img,Math.round(w*k),Math.round(h*k),1000);
+ }else{
+  const lib=await loadPdfjs();if(!lib)return null;
+  const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;pages=pdf.numPages;
+  try{
+   const vps=[];for(let i=1;i<=pages;i++)vps.push((await pdf.getPage(i)).getViewport({scale:1}));
+   const r=vps.reduce((s,v)=>s+v.height/v.width,0);                 // stacked height per pixel of width
+   const W=Math.floor(Math.min(1600,Math.sqrt(16e6/r),16000/r));      // stay inside phone canvas limits
+   if(W<900)return null;                                              // too many pages to stay readable: keep the PDF
+   const hs=vps.map(v=>Math.round(W*v.height/v.width)),H=hs.reduce((a,b)=>a+b,0);
+   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+   let y=0;
+   for(let i=1;i<=pages;i++){if(onMsg)onMsg('Converting page '+i+' of '+pages+'…');
+    const pg=await pdf.getPage(i),vp=pg.getViewport({scale:W/vps[i-1].width}),pc=document.createElement('canvas');
+    pc.width=W;pc.height=hs[i-1];await pg.render({canvasContext:pc.getContext('2d'),viewport:vp}).promise;
+    g.drawImage(pc,0,y);y+=hs[i-1];pc.width=pc.height=0}
+   blob=await smallestJpeg(cv,W,H,900);cv.width=cv.height=0;
+  }finally{try{pdf.destroy()}catch(e){}}
+ }
+ if(!blob||blob.size>=file.size)return null;
+ const out=new File([blob],base+'.jpg',{type:'image/jpeg'});
+ return {file:out,name:out.name,mime:'image/jpeg',note:'Converted from '+fmtMB(file.size)+' '+(isPdf?'PDF'+(pages>1?' ('+pages+' pages)':''):'image')+' to '+fmtMB(out.size)+' JPEG'}}
 async function upFile(item,onMsg){
+ if(item.file&&item.file.size>SHRINK_OVER&&!item.conv){if(onMsg)onMsg('Making the file smaller…');
+  try{const s=await shrinkFile(item.file,item.name,item.mime,onMsg);if(s){item.file=s.file;item.name=s.name;item.mime=s.mime;item.size=s.file.size;item.conv=s.note}}catch(e){}}
  const f=item.file,CH=3*1024*1024;
  const b64of=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(blob)});
  const post=body=>fetch('/api/upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({passcode:pass()},body))});
@@ -666,7 +718,7 @@ async function doUpload(itemId,confirmed){
   const up=await upFile(item,t=>{if(msg)msg.textContent=t});
   if(up.status===403){setPass('');item.status='ready';if(msg)msg.textContent='Wrong passcode.';askPass(true);return}
   if(!up.url)throw 0;const url=up.url;const i=Date.now();if(by)L.by=by;
-  L.up.push({i,a,type,name:item.name,mime:item.mime,size:item.size,url,d,by,note,val:val||'',ex:(item.text||'').replace(/\s+/g,' ').trim().slice(0,1500),exc:item.cls0||null});
+  L.up.push({i,a,type,name:item.name,mime:item.mime,size:item.size,url,d,by,note:item.conv?(note?note+' — ':'')+item.conv:note,val:val||'',ex:(item.text||'').replace(/\s+/g,' ').trim().slice(0,1500),exc:item.cls0||null});
   if(type==='Reading'&&val!==''&&a)L.rd.push({i:i+1,a,v:+val,d,by,src:'Upload'});
   if(type==='Service record'&&a){L.done.push({i:i+2,a,d,r:val!==''?+val:null,n:'From upload: '+item.name+(note?' — '+note:''),by});if(val!=='')L.rd.push({i:i+3,a,v:+val,d,by,src:'Service record'})}
   if(type==='Pre-start'&&val!==''&&a)L.rd.push({i:i+4,a,v:+val,d,by,src:'Pre-start upload'});

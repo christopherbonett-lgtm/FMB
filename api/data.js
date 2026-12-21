@@ -4,6 +4,8 @@
 // Storage: one row per entry in table public.fmb_state (key text primary key, val jsonb).
 // Env: SUPABASE_URL, SUPABASE_ANON_KEY, SITE_PASSCODE.
 
+import { createHash } from 'node:crypto';
+
 const URL = process.env.SUPABASE_URL || '';
 const KEY = process.env.SUPABASE_ANON_KEY || '';
 const TABLE = 'fmb_state';
@@ -53,7 +55,18 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     if (!configured()) return res.status(200).json({});
-    try { return res.status(200).json(await readAll()); }
+    try {
+      // The board polls every few seconds. Tag each version of the state so an unchanged
+      // poll gets an empty 304 instead of the whole state again.
+      const body = JSON.stringify(await readAll());
+      const tag = '"' + createHash('sha1').update(body).digest('base64url') + '"';
+      res.setHeader('ETag', tag);
+      const seen = String(req.headers['if-none-match'] || '').replace(/^W\//, '');
+      if (seen && seen === tag) { res.statusCode = 304; return res.end(); }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.end(body);
+    }
     catch (e) { return res.status(200).json({}); }
   }
 
