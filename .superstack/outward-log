@@ -24,3 +24,5 @@
 2026-12-21T00:21:50 gate=outward PASS-receipt verb=git push cmd=git commit -m "superstack: nightly gate-run bookkeeping (no board change)Nightly
 2026-12-21T10:06:14 gate=outward BOUNCE verb=git push cmd=git fetch origin main 2>&1 && git merge origin/main 2>&1 && git add .superstack/
 2026-12-21T10:07:06 gate=outward PASS-receipt verb=git push cmd=git add .superstack/ && git diff --cached --name-only && echo "=== confirm index
+2026-12-22T00:18:37 gate=outward PASS-receipt verb=git push cmd=git push origin main 2>&1 | tail -5 && echo "=== status ===" && git status --sho
+2026-12-22T14:07:20 gate=outward BOUNCE verb=git push cmd=cd /home/claude/fmb; git fetch -q origin && git merge --no-edit origin/main | ta

@@ -1,0 +1,614 @@
+{
+ "alias": {
+  "T10": "AG06",
+  "T17": "AG08",
+  "T18": "AG09",
+  "T19": "AG10"
+ },
+ "prefix": {
+  "BC": "Skid steers",
+  "WL": "Loaders",
+  "EX": "Excavators",
+  "LV": "Light vehicles",
+  "T": "Trucks",
+  "AG": "Agitators",
+  "TT": "Tippers",
+  "BP": "Batch plants",
+  "FR": "Cranes",
+  "R": "Rollers",
+  "WC": "Water carts",
+  "GEN": "Other"
+ },
+ "plants": {
+  "BC03": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat 2017 CAT 226D - MURRIN"
+  },
+  "BC04": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat 2018 226D"
+  },
+  "BC06": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat 2019 CAT 246D"
+  },
+  "BC07": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat 2019 CAT 242D"
+  },
+  "BC08": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat CAT 232 D3 - Gruyere"
+  },
+  "BC09": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat 2023 CAT 226 D3"
+  },
+  "BC10": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat 2020 CAT 262 D3"
+  },
+  "BC11": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat CAT 232 D3"
+  },
+  "WL01": {
+   "cat": "Loaders",
+   "rate": 150,
+   "desc": "Doosan IT Loader - Gruyere"
+  },
+  "WL02": {
+   "cat": "Loaders",
+   "rate": 250,
+   "desc": "CAT 924K IT Loader"
+  },
+  "EX01": {
+   "cat": "Excavators",
+   "rate": 110,
+   "desc": "5.5T Excavator (Hitachi ZX135) - Gruyere"
+  },
+  "EX02": {
+   "cat": "Excavators",
+   "rate": 110,
+   "desc": "4.3T Excavator (CAT 304E) - Murrin"
+  },
+  "EX04": {
+   "cat": "Excavators",
+   "rate": 120,
+   "desc": "8T Excavator (8.2T Kubota)"
+  },
+  "EX05": {
+   "cat": "Excavators",
+   "rate": 150,
+   "desc": "13T Excavator 2020 (Doosan)"
+  },
+  "EX06": {
+   "cat": "Excavators",
+   "rate": 150,
+   "desc": "14T Excavator (DX140LCR Doosan)"
+  },
+  "EX07": {
+   "cat": "Excavators",
+   "rate": 150,
+   "desc": "10T Excavator (310 CAT)"
+  },
+  "LV07": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Landcruiser Ute (KBC221S) - Troys"
+  },
+  "LV08": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (1EPW392)"
+  },
+  "LV09": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (1EZS565) - Murrin"
+  },
+  "LV10": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (1GFS679)"
+  },
+  "LV11": {
+   "cat": "Light vehicles",
+   "rate": 75,
+   "desc": "Commuter Bus (1GKZ146) - 2nd Yard"
+  },
+  "LV12": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (KBC00AP)"
+  },
+  "LV13": {
+   "cat": "Light vehicles",
+   "rate": 75,
+   "desc": "Commuter Bus (1GMY963)"
+  },
+  "LV14": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (KBC20AR)"
+  },
+  "LV15": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (KBC22AR)"
+  },
+  "LV16": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (1HZV053)"
+  },
+  "LV17": {
+   "cat": "Light vehicles",
+   "rate": 75,
+   "desc": "Commuter Bus (1GXZ183)"
+  },
+  "LV18": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux (1IFQ781)"
+  },
+  "T03": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Isuzu NPR (1GDQ604)"
+  },
+  "T07": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Izuzu Tipper (1IJM815 was 1GHL937)"
+  },
+  "T08": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Izuzu Tipper (KBC461S)"
+  },
+  "T09": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Izuzu Tipper (KBC97AA)"
+  },
+  "AG06": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Agi-Batch Plant - Murrin"
+  },
+  "T12": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Isuzu Tipper Crew Cab (HYM350) - Gruyere"
+  },
+  "T14": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Isuzu Agi (BY91470)"
+  },
+  "T15": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Isuzu Tipper Truck (1EBU546) - Gruyere"
+  },
+  "T16": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Isuzu Tipper Crew Cab (1ICS990)"
+  },
+  "AG08": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Kenworth - Agi Truck (KBC406T)"
+  },
+  "AG09": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Aco - Agi - Iveco (KBC00BH) - Gruyere"
+  },
+  "AG10": {
+   "cat": "Agitators",
+   "rate": 250,
+   "desc": "UD Agi Truck (1IHJ063)"
+  },
+  "TT02": {
+   "cat": "Tippers",
+   "rate": 90,
+   "desc": "Tipper Truck (KBC859S was 1DJY147)"
+  },
+  "TT04": {
+   "cat": "Tippers",
+   "rate": 150,
+   "desc": "2014 UD Quon (1HDF732)"
+  },
+  "BP01": {
+   "cat": "Batch plants",
+   "rate": 250,
+   "desc": "Batch Plant Single Bin - Gruyere"
+  },
+  "BP02": {
+   "cat": "Batch plants",
+   "rate": 250,
+   "desc": "Batch Plant 3 Bin 2009 Sam Tecno"
+  },
+  "FR01": {
+   "cat": "Cranes",
+   "rate": 250,
+   "desc": "Franna Crane (1IDR093)"
+  },
+  "R01": {
+   "cat": "Rollers",
+   "rate": 80,
+   "desc": "2024 Bomag Roller"
+  },
+  "MV17": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Perth Agi 1 Concrete Truck (1EER460)"
+  },
+  "MV36": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux Dual Cab (1EZI103) - Jericho"
+  },
+  "MV48": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux Dual Cab"
+  },
+  "PE1008": {
+   "cat": "Batch plants",
+   "rate": 300,
+   "desc": "Batch Plant 3 bin 2023 Sami Tecno (Flanco Yard)"
+  },
+  "PE415": {
+   "cat": "Loaders",
+   "rate": 150,
+   "desc": "CAT Loader 924 (2019)"
+  },
+  "PE319": {
+   "cat": "Excavators",
+   "rate": 100,
+   "desc": "4T Excavator"
+  },
+  "PE555": {
+   "cat": "Excavators",
+   "rate": 150,
+   "desc": "8t Excavator"
+  },
+  "MV10": {
+   "cat": "Tippers",
+   "rate": 40,
+   "desc": "Tipper Truck"
+  },
+  "MV44": {
+   "cat": "Tippers",
+   "rate": 150,
+   "desc": "Perth Tipper"
+  },
+  "PE223": {
+   "cat": "Excavators",
+   "rate": 150,
+   "desc": "11T Excavator"
+  },
+  "WL03": {
+   "cat": "Loaders",
+   "rate": 250,
+   "desc": "CAT 930H Loader - Owned by Tasmea"
+  },
+  "PE365": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "Bobcat"
+  },
+  "TT05": {
+   "cat": "Tippers",
+   "rate": 150,
+   "desc": "2024 Hino Tiptruck (1IUP113) - Owned by Tasmea - Added Dec 2025"
+  },
+  "PE562": {
+   "cat": "Excavators",
+   "rate": 75,
+   "desc": "Perth Bobcat"
+  },
+  "LV35": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2025 1IWB137) Added Feb26 Owned by Tasmea"
+  },
+  "LV36": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2025 1IWB138) Added Feb26 Owned by Tasmea"
+  },
+  "LV37": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2025 1IWB139) Added Feb26 Owned by Tasmea"
+  },
+  "WC01": {
+   "cat": "Water carts",
+   "rate": 150,
+   "desc": "Perth Water Cart"
+  },
+  "PE1615": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "CAT Loader 232D3 2025 - Added 16/02/26"
+  },
+  "EX09": {
+   "cat": "Excavators",
+   "rate": 100,
+   "desc": "4T Excavator"
+  },
+  "EX08": {
+   "cat": "Excavators",
+   "rate": 100,
+   "desc": "11T Excavator"
+  },
+  "EX13": {
+   "cat": "Excavators",
+   "rate": 175,
+   "desc": "18T Excavator"
+  },
+  "EX15": {
+   "cat": "Excavators",
+   "rate": 200,
+   "desc": "36T Excavator"
+  },
+  "BC15": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "262DLRC Bobcat"
+  },
+  "TT06": {
+   "cat": "Tippers",
+   "rate": 120,
+   "desc": "Tipper Truck"
+  },
+  "T22": {
+   "cat": "Trucks",
+   "rate": 100,
+   "desc": "Crew Cab Truck"
+  },
+  "TT09": {
+   "cat": "Tippers",
+   "rate": 120,
+   "desc": "Perth Tipper"
+  },
+  "BC19": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "232D3 Bobcat - Added 16/02/26"
+  },
+  "AG01": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Perth Agi 1 Concrete Truck (1EER460)"
+  },
+  "AG03": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Perth Agi 1 Concrete Truck (MACK)"
+  },
+  "LV27": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux Dual Cab (1EZI103)"
+  },
+  "LV33": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux Dual Cab"
+  },
+  "LV38": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2026 Rego TBA) Added May 26. Based in FKPL Yard"
+  },
+  "BP03": {
+   "cat": "Batch plants",
+   "rate": 300,
+   "desc": "Batch Plant 3 bin 2023 Sami Tecno (Flanco Yard)"
+  },
+  "WL04": {
+   "cat": "Loaders",
+   "rate": 150,
+   "desc": "CAT Loader 924 (2019)"
+  },
+  "EX10": {
+   "cat": "Excavators",
+   "rate": 120,
+   "desc": "15T Excavator"
+  },
+  "AG11": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "TSM Agi Truck Hire (1GIQ022)"
+  },
+  "AG12": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "TSM Agi Truck Hire (1IWS884)"
+  },
+  "AG02": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "Iveco Truck (1GLM331)"
+  },
+  "AG05": {
+   "cat": "Agitators",
+   "rate": 150,
+   "desc": "UD CG 360 Cab Chassis (2024 1IHJ062)"
+  },
+  "BC14": {
+   "cat": "Skid steers",
+   "rate": 60,
+   "desc": "CAT Bobcat 226D (2018)"
+  },
+  "BC16": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "226D3 Bobcat"
+  },
+  "BC17": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "CAT 232D3 Skid Steer Loader"
+  },
+  "BC18": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "CAT Loader 236D3 2022"
+  },
+  "BP04": {
+   "cat": "Batch plants",
+   "rate": 300,
+   "desc": "Batch Plant Sami Techno 3"
+  },
+  "BP06": {
+   "cat": "Batch plants",
+   "rate": 300,
+   "desc": "Batch Plant Tecno 3-100 Sami Tecno Added June26. (Owned by Tasmea)"
+  },
+  "EX11": {
+   "cat": "Excavators",
+   "rate": 120,
+   "desc": "8T Excavator"
+  },
+  "EX12": {
+   "cat": "Excavators",
+   "rate": 150,
+   "desc": "Doosan Excavator 14t"
+  },
+  "EX14": {
+   "cat": "Excavators",
+   "rate": 120,
+   "desc": "6T Excavator"
+  },
+  "EX16": {
+   "cat": "Excavators",
+   "rate": 100,
+   "desc": "10T Excavator"
+  },
+  "FR02": {
+   "cat": "Other",
+   "rate": 250,
+   "desc": "Terex Franna Crane"
+  },
+  "GEN03": {
+   "cat": "Other",
+   "rate": 40,
+   "desc": "Genset Cummins 55kva"
+  },
+  "GEN05": {
+   "cat": "Other",
+   "rate": 20,
+   "desc": "Lincoln Genset"
+  },
+  "GEN18": {
+   "cat": "Other",
+   "rate": 40,
+   "desc": "Genset Cummins 55kva"
+  },
+  "GEN21": {
+   "cat": "Other",
+   "rate": 60,
+   "desc": "Genset Globe Power 100kVa added 22/01/26"
+  },
+  "GEN22": {
+   "cat": "Other",
+   "rate": 20,
+   "desc": "Genset 7kva added 14/04/26"
+  },
+  "LV25": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux Dual Cab"
+  },
+  "LV26": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2021 1HGK101)"
+  },
+  "LV29": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2023 1HZV052)"
+  },
+  "LV30": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2023 1HYY748)"
+  },
+  "LV31": {
+   "cat": "Light vehicles",
+   "rate": 80,
+   "desc": "Hiace Commuter Bus (2019 1GUU655)"
+  },
+  "LV32": {
+   "cat": "Light vehicles",
+   "rate": 80,
+   "desc": "Hiace Commuter Bus (2019 1GUU656)"
+  },
+  "LV34": {
+   "cat": "Light vehicles",
+   "rate": 80,
+   "desc": "Hiace Commuter Bus (2020 1HEG237) - added Nov25"
+  },
+  "LV39": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Toyota Hilux Dual Cab"
+  },
+  "LV40": {
+   "cat": "Light vehicles",
+   "rate": 40,
+   "desc": "Hilux Dual Cab (2026 1JAK033) Added Jun26 Owned by Tasmea"
+  },
+  "T20": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Hino Dual Cab Truck (1HMV630 prev 1DVW553)"
+  },
+  "T21": {
+   "cat": "Trucks",
+   "rate": 75,
+   "desc": "Duel cab Truck"
+  },
+  "TT07": {
+   "cat": "Tippers",
+   "rate": 120,
+   "desc": "Isuzu Tipper (1HVM631 prev 1EKT876)"
+  },
+  "TT08": {
+   "cat": "Tippers",
+   "rate": 75,
+   "desc": "Isuzu Tipper Truck"
+  },
+  "WL05": {
+   "cat": "Loaders",
+   "rate": 150,
+   "desc": "CAT LOader 924"
+  },
+  "BC20": {
+   "cat": "Skid steers",
+   "rate": 75,
+   "desc": "232D3 Bobcat - Added 10/09/26"
+  },
+  "WL06": {
+   "cat": "Loaders",
+   "rate": 250,
+   "desc": "CAT 930-14A IT - Owned by Tasmea"
+  }
+ }
+}
