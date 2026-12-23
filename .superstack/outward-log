@@ -30,3 +30,5 @@
 2026-12-22T14:09:32 gate=outward PASS-receipt verb=git push cmd=git diff --stat && git add .superstack && git commit -q -m "superstack: push boo
 2026-12-23T00:09:02 gate=outward PASS-receipt verb=git push cmd=git fetch origin && git merge --ff-only origin/main 2>&1 && git add .superstack/
 2026-12-23T00:09:50 gate=outward PASS-receipt verb=git push cmd=git add .superstack/gate-runs.outward .superstack/outward-log && git commit -q -
+2026-12-24T00:08:52 gate=outward PASS-receipt verb=git push cmd=git add .superstack/gate-runs.claims .superstack/gate-runs.look && git commit -m
+2026-12-24T00:09:11 gate=outward PASS-receipt verb=git push cmd=git add .superstack/gate-runs.outward .superstack/outward-log && git commit -q -
