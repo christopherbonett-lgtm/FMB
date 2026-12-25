@@ -25,3 +25,4 @@
 2026-12-17 23:58 swept: index.html — Plant Utilisation drill-down 'Utilisation by project' (expand project to per-asset days/value/utilisation) and Assets 'View decommissioned' toggle; UI only, no secrets — findings: none
 2026-12-21 02:06 swept: 3 staged .superstack bookkeeping files (gate-log, gate-runs.claims, gate-runs.look) for push to origin/main — secrets scan + AI-trace/path/email scan on outgoing diff; steps 3-5 N/A (internal counters, no public-facing content) — findings: none
 2026-12-22 14:07 swept: index.html UT/UTREG/UTPER rebuilt from the allocation registers to Nov 2026 plus coverage wording; tools/ parser, builder, plant map, smoke test, runbook — secrets, names and path scan on outgoing diff and commits; coverage claims checked against the registers — findings: none
+2026-12-26 00:09 swept: .superstack gate-run counters + outward ledger (claims/look/outward, outward-bounce, outward-log); no board change — findings: none
