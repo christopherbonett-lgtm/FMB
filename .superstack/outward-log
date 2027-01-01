@@ -46,3 +46,5 @@
 2026-12-31T00:11:31 gate=outward PASS-receipt verb=git push cmd=git add .superstack/gate-runs.outward .superstack/outward-log && \git commit -m 
 2027-01-01T00:09:25 gate=outward PASS-receipt verb=git push cmd=git push origin main 2>&1 && echo "PUSH_RC=$?" && git log --oneline origin/main 
 2027-01-01T00:11:07 gate=outward PASS-receipt verb=git push cmd=git add .superstack/gate-runs.claims .superstack/gate-runs.look .superstack/gate
+2027-01-02T00:10:49 gate=outward PASS-receipt verb=git push cmd=\TS_PASS="2027-01-02 00:12" && \printf '%s swept: .superstack gate-run counters 
+2027-01-02T00:12:00 gate=outward PASS-receipt verb=git push cmd=git add .superstack && git commit && git push origin main (nightly Box pull, no board change)
